@@ -13,6 +13,12 @@ manipdf.egg-info/
 # Virtual environments
 .venv
 
+# OS metadata
+.DS_Store
+
+# Bundled runtime payloads
+vendor/
+
 # docs
 docs/plans/
 docs/system/
