@@ -1,7 +1,10 @@
 import subprocess
+import tempfile
 from pathlib import Path
 
 import fitz
+
+from manipdf.core.runtime import resolve_libreoffice_cmd
 
 
 def images_to_pdf(image_paths: list[Path], output_path: Path) -> None:
@@ -47,17 +50,45 @@ def extract_images_from_pdf(input_path: Path, output_dir: Path) -> list[Path]:
                 extracted_images.append(out_file)
     return extracted_images
 
-def office_to_pdf(input_path: Path, output_dir: Path) -> Path:
-    """Convert Office document to PDF using LibreOffice."""
-    cmd = [
-        "libreoffice", "--headless", "--convert-to", "pdf", 
-        "--outdir", str(output_dir), str(input_path)
-    ]
-    try:
-        subprocess.run(cmd, check=True, capture_output=True)
-        pdf_name = input_path.stem + ".pdf"
-        return output_dir / pdf_name
-    except subprocess.CalledProcessError as e:
-        raise RuntimeError(f"Office conversion failed: {e.stderr.decode()}") from e
-    except FileNotFoundError as e:
-        raise RuntimeError("LibreOffice not found. Please install it.") from e
+def office_to_pdf(input_path: Path, output_dir: Path, timeout: int = 120) -> Path:
+    """Convert Office document to PDF using LibreOffice with an isolated profile."""
+    libreoffice_cmd, _ = resolve_libreoffice_cmd()
+    if libreoffice_cmd is None:
+        raise RuntimeError(
+            "LibreOffice not found in the bundled vendor/ directory or system "
+            "PATH. Please install LibreOffice or stage bundled vendor payloads."
+        )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="manipdf_lo_profile_") as tmp_profile:
+        user_install_uri = Path(tmp_profile).resolve().as_uri()
+        cmd = [
+            str(libreoffice_cmd),
+            f"-env:UserInstallation={user_install_uri}",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            str(output_dir),
+            str(input_path),
+        ]
+        try:
+            subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
+            pdf_name = input_path.stem + ".pdf"
+            return output_dir / pdf_name
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError(
+                f"Office conversion timed out after {timeout} seconds."
+            ) from e
+        except subprocess.CalledProcessError as e:
+            stderr_raw = e.stderr
+            if isinstance(stderr_raw, bytes):
+                stderr_msg = stderr_raw.decode(errors="replace").strip()
+            else:
+                stderr_msg = str(stderr_raw or "").strip()
+            raise RuntimeError(f"Office conversion failed: {stderr_msg}") from e
+        except FileNotFoundError as e:
+            raise RuntimeError(
+                "LibreOffice not found. Please install it or stage bundled "
+                "vendor payloads."
+            ) from e
