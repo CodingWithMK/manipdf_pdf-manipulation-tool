@@ -20,6 +20,4 @@ manipdf.egg-info/
 vendor/
 
 # docs
-docs/plans/
-docs/system/
 docs/images/
