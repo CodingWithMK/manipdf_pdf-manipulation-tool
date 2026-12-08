@@ -1,9 +1,8 @@
-"""GUI unit and layout verification tests for ManiPDF."""
+"""GUI layout, theme selector, and QSS verification unit tests for ManiPDF."""
 
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,16 +25,6 @@ from manipdf.gui.main import (
     ToolTab,
 )
 from manipdf.gui.widgets import ThemeSegmentedToggle
-
-
-@pytest.fixture(scope="session")
-def qapp() -> QApplication:
-    """Create or reuse the QApplication instance."""
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication(sys.argv)
-    assert isinstance(app, QApplication)
-    return app
 
 
 def _get_tab_by_name(window: MainWindow, panel_index: int, tab_name: str) -> ToolTab:
@@ -118,7 +107,6 @@ def test_theme_segmented_toggle_switches_window_theme(qapp: QApplication) -> Non
     assert window.theme_toggle.current_theme() == "Dark"
     assert window.theme_toggle.dark_btn.isChecked() is True
 
-    # Click Light segment
     window.theme_toggle.light_btn.click()
     assert window.theme_toggle.current_theme() == "Light"
     assert window.theme_toggle.light_btn.isChecked() is True
@@ -130,7 +118,6 @@ def test_theme_segmented_toggle_switches_window_theme(qapp: QApplication) -> Non
     window.theme_toggle.light_btn.click()
     assert emitted == ["Light"]
 
-    # Switch back to Dark via public set_theme API
     window.theme_toggle.set_theme("Dark")
     assert window.theme_toggle.current_theme() == "Dark"
     assert window.theme_toggle.dark_btn.isChecked() is True
@@ -138,7 +125,6 @@ def test_theme_segmented_toggle_switches_window_theme(qapp: QApplication) -> Non
     assert "background-color: #1E1E1E" in window.styleSheet()
     assert emitted == ["Light", "Dark"]
 
-    # Invalid theme raises ValueError
     with pytest.raises(ValueError, match="Unsupported theme"):
         window.theme_toggle.set_theme("Solarized")
 
@@ -157,7 +143,6 @@ def test_cursor_pointers(qapp: QApplication) -> None:
         window.theme_toggle.dark_btn.cursor().shape()
         == Qt.CursorShape.PointingHandCursor
     )
-    # Backward-compatibility alias check
     assert window.theme_combo is window.theme_toggle
     assert window.theme_combo.cursor().shape() == Qt.CursorShape.PointingHandCursor
 
@@ -176,7 +161,6 @@ def test_file_drop_zone_height_constraints(qapp: QApplication) -> None:
         assert policy.horizontalPolicy() == QSizePolicy.Policy.Expanding
         assert policy.verticalPolicy() == QSizePolicy.Policy.Fixed
 
-    # Verify every FileDropZone instantiated inside MainWindow is height-bounded
     window = MainWindow()
     drop_zones = window.findChildren(FileDropZone)
     assert len(drop_zones) >= 18
@@ -184,7 +168,6 @@ def test_file_drop_zone_height_constraints(qapp: QApplication) -> None:
         assert dz.maximumHeight() <= 150
         assert dz.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed
 
-    # Overlay and Compare dual drop zones must be compact
     overlay_tab = _get_tab_by_name(window, 0, "Overlay")
     overlay_zones = overlay_tab.findChildren(FileDropZone)
     assert len(overlay_zones) == 2
@@ -213,7 +196,6 @@ def test_spinbox_width_constraints(qapp: QApplication) -> None:
     assert blank_spins[0].maximumWidth() <= 200
     assert blank_spins[0].width() <= 200
 
-    # Ensure no unbounded spinboxes exist anywhere in the window
     all_spins = window.findChildren(QSpinBox)
     assert len(all_spins) == 3
     assert all(spin.maximumWidth() <= 200 for spin in all_spins)
