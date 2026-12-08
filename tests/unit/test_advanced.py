@@ -65,9 +65,15 @@ def test_ocr_pdf_assembles_searchable_pages(sample_pdf: Path, tmp_path: Path) ->
         return data
 
     output = tmp_path / "ocr_result.pdf"
-    with patch(
-        "manipdf.core.advanced.pytesseract.image_to_pdf_or_hocr",
-        side_effect=fake_ocr,
+    with (
+        patch(
+            "manipdf.core.advanced.configure_ocr_runtime",
+            return_value=(Path("/fake/tesseract"), None),
+        ),
+        patch(
+            "manipdf.core.advanced.pytesseract.image_to_pdf_or_hocr",
+            side_effect=fake_ocr,
+        ),
     ):
         ocr_pdf(sample_pdf, output, language="deu")
 
@@ -81,9 +87,15 @@ def test_ocr_pdf_assembles_searchable_pages(sample_pdf: Path, tmp_path: Path) ->
 
 def test_ocr_pdf_propagates_engine_error(sample_pdf: Path, tmp_path: Path) -> None:
     output = tmp_path / "ocr_fail.pdf"
-    with patch(
-        "manipdf.core.advanced.pytesseract.image_to_pdf_or_hocr",
-        side_effect=RuntimeError("tesseract missing"),
+    with (
+        patch(
+            "manipdf.core.advanced.configure_ocr_runtime",
+            return_value=(Path("/fake/tesseract"), None),
+        ),
+        patch(
+            "manipdf.core.advanced.pytesseract.image_to_pdf_or_hocr",
+            side_effect=RuntimeError("tesseract missing"),
+        ),
     ):
         with pytest.raises(RuntimeError, match="tesseract missing"):
             ocr_pdf(sample_pdf, output)

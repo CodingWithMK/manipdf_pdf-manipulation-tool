@@ -75,25 +75,52 @@ def test_office_to_pdf_success_and_error_paths(tmp_path: Path) -> None:
     docx_path.write_bytes(b"dummy")
     out_dir = tmp_path / "out"
     out_dir.mkdir()
+    fake_soffice = tmp_path / "soffice"
 
-    with patch("manipdf.core.conversions.subprocess.run") as mock_run:
+    with (
+        patch(
+            "manipdf.core.conversions.resolve_libreoffice_cmd",
+            return_value=(fake_soffice, "bundled"),
+        ),
+        patch("manipdf.core.conversions.subprocess.run") as mock_run,
+    ):
         result = office_to_pdf(docx_path, out_dir)
         assert result == out_dir / "report.pdf"
         mock_run.assert_called_once()
         cmd = mock_run.call_args.args[0]
-        assert cmd[0] == "libreoffice"
+        assert cmd[0] == str(fake_soffice)
+        assert any(arg.startswith("-env:UserInstallation=file://") for arg in cmd)
         assert "--headless" in cmd
 
-    with patch(
-        "manipdf.core.conversions.subprocess.run",
-        side_effect=subprocess.CalledProcessError(1, "libreoffice", stderr=b"bad doc"),
+    with (
+        patch(
+            "manipdf.core.conversions.resolve_libreoffice_cmd",
+            return_value=(fake_soffice, "system"),
+        ),
+        patch(
+            "manipdf.core.conversions.subprocess.run",
+            side_effect=subprocess.CalledProcessError(1, "soffice", stderr=b"bad doc"),
+        ),
     ):
         with pytest.raises(RuntimeError, match="Office conversion failed: bad doc"):
             office_to_pdf(docx_path, out_dir)
 
+    with (
+        patch(
+            "manipdf.core.conversions.resolve_libreoffice_cmd",
+            return_value=(fake_soffice, "system"),
+        ),
+        patch(
+            "manipdf.core.conversions.subprocess.run",
+            side_effect=FileNotFoundError("no libreoffice"),
+        ),
+    ):
+        with pytest.raises(RuntimeError, match="LibreOffice not found"):
+            office_to_pdf(docx_path, out_dir)
+
     with patch(
-        "manipdf.core.conversions.subprocess.run",
-        side_effect=FileNotFoundError("no libreoffice"),
+        "manipdf.core.conversions.resolve_libreoffice_cmd",
+        return_value=(None, "missing"),
     ):
         with pytest.raises(RuntimeError, match="LibreOffice not found"):
             office_to_pdf(docx_path, out_dir)
