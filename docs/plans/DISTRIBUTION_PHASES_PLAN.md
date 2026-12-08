@@ -14,6 +14,7 @@ All changes are isolated on semantic branches cut from `main` (never committed d
 * **Base Branch:** `main`
 * **Phase 1 (GUI & Sidebar Fix):** `fix/gui-layout-widgets-theme-selector`
 * **Phase 2 (Dependency Bundling):** `feat/bundled-runtime-dependencies`
+* **Phase 2.5 (On-Demand Optional Installer):** `feat/on-demand-dependency-installer`
 * **Phase 3 (Dual Entrypoint & Build):** `feat/pyinstaller-gui-cli-bundle`
 * **Phase 4–5 (Installers & CI/CD):** `feat/cross-platform-installers-ci`
 
@@ -45,7 +46,8 @@ git checkout -b fix/gui-layout-widgets-theme-selector
 | **Drop Zones (`FileDropZone` in `Split`, `Overlay`, etc.)** | Drop zones expand vertically without bounds (~250 px+), creating oversized blocks in `Overlay`. | `QSizePolicy(Expanding, Fixed)`; standard single drop zone `120–140 px` height; stacked dual drop zones (`Overlay`) `100–115 px` height. | Compact drop zones keep form controls and primary action buttons immediately visible without scrolling. |
 | **Numeric Inputs (`N-up`, `Create Blank`)** | `QSpinBox` in `Create Blank` stretches across 100% of the window width; up/down stepper arrows are invisible in Dark Mode (blank dark rectangles). | `setFixedWidth(110–120)` for `Rows`/`Cols` (`N-up`) and `setFixedWidth(160)` for `Pages` (`Create Blank`); high-contrast QSS/SVG stepper arrows in both Dark and Light themes. | Native Qt spinbox arrows disappear when QSS overrides `border`/`background` unless explicit arrow styling or icons are defined. |
 | **Sidebar Theme Selector** | Standard `QComboBox` sits flush against the bottom edge with no padding and renders a harsh black outer frame around the white popup list in Light Mode. | Modern **Segmented Pill Toggle** (`Light` / `Dark`) housed in a separated sidebar footer (`1px` top border, `16px` padding, rounded track with elevated active pill). | Using a dropdown for two binary states adds visual friction and cross-platform popup artifacts; a one-click segmented toggle matches modern desktop standards. |
-| **Core Runtime Resolver (`utils.py`, `advanced.py`, `conversions.py`)** | Relies solely on pre-installed system binaries (`tesseract`, `libreoffice`) in `PATH`. | Centralized `resolve_binary(name)` and `resolve_tessdata_dir()` prioritizing `sys._MEIPASS/vendor/`. | Enables true "download and run" execution without requiring end users to run package manager commands. |
+| **Core Runtime Resolver (`utils.py`, `advanced.py`, `conversions.py`)** | Relies solely on pre-installed system binaries (`tesseract`, `libreoffice`) in `PATH`. | Centralized `resolve_*` helpers prioritizing `sys._MEIPASS/vendor/`, then per-user app-data `vendor/`, then system `PATH`. | Enables both bundled "download and run" builds and zero-admin on-demand installs without requiring manual `PATH` edits. |
+| **Optional OCR & Office On-Demand Installer (CLI & GUI)** | No built-in way for end users to install optional OCR (Tesseract + `tessdata`) or Office (LibreOffice) engines; GUI lacks an *Office to PDF* tab. | `manipdf deps status/install` + `--install-missing` CLI flags, an *Office to PDF* GUI tab, and one-click async *"Install"* buttons installing portable payloads into per-user app-data (with OS package-manager fallback). | Keeps the base ManiPDF download lightweight while giving end users one-command / one-click setup for optional OCR and Office features. |
 | **Packaging & CLI `PATH` Installers** | Existing planning docs (`windows-nsis.md`, `macos-dmg.md`, `pyinstaller-spec.md`) do not yet cover Linux packaging, all-in-one vendor bundling, or automated CLI `PATH` registration. | Unified PyInstaller multi-target spec plus NSIS (Windows), `.pkg`/`.dmg` (macOS), and `.deb`/`.AppImage` (Linux) with automated `manipdf` `PATH` registration. | Guarantees identical out-of-the-box ergonomics for both desktop GUI users and terminal power users. |
 
 ---
@@ -60,12 +62,15 @@ manipdf/
 ├── docs/.DS_Store                            # DELETED
 ├── main.py                                   # MODIFIED: Dual-mode entry point (GUI vs. CLI dispatch)
 ├── src/manipdf/
+│   ├── cli/
+│   │   └── main.py                           # MODIFIED: Adds `deps status/install` commands and `--install-missing` flags
 │   ├── core/
-│   │   ├── runtime.py                        # NEW: Centralized path resolution for bundled binaries (Tesseract, Playwright, LibreOffice)
+│   │   ├── runtime.py                        # NEW: Centralized path resolution (bundled -> user app-data -> system PATH)
+│   │   ├── installer.py                      # NEW: On-demand optional dependency installer (portable primary, OS pkg-mgr fallback)
 │   │   ├── advanced.py                       # MODIFIED: Uses runtime.py for Tesseract & TESSDATA_PREFIX
 │   │   └── conversions.py                    # MODIFIED: Uses runtime.py for LibreOffice & Playwright browser
 │   └── gui/
-│       ├── main.py                           # MODIFIED: Tab layout remediation, SpinBox QSS fixes, Segmented Theme Toggle integration
+│       ├── main.py                           # MODIFIED: Tab layout remediation, SpinBox QSS fixes, Segmented Theme Toggle, Office-to-PDF tab & on-demand install buttons
 │       └── widgets/
 │           ├── __init__.py                   # NEW
 │           └── theme_toggle.py               # NEW: Reusable Segmented Control widget (Light | Dark)
@@ -85,7 +90,9 @@ manipdf/
 │   └── release.yml                           # NEW: 3-OS build matrix (Windows, macOS, Linux) + GitHub Release upload
 └── tests/
     ├── test_gui.py                           # MODIFIED: Tests for ThemeSegmentedToggle, DropZone bounds & tab layouts
-    └── test_runtime.py                       # NEW: Unit tests for bundled-first binary resolution
+    └── unit/
+        ├── test_runtime.py                   # NEW: Unit tests for bundled-first & app-data binary resolution
+        └── test_installer.py                 # NEW: Unit tests for portable download, checksum, and OS pkg-manager fallback
 ```
 
 ---
@@ -110,6 +117,23 @@ manipdf/
     * **Tesseract OCR + `eng.traineddata` / `deu.traineddata`** (~35–50 MB) into `vendor/tesseract/`.
     * **Playwright Chromium (headless shell)** (~120 MB) via `PLAYWRIGHT_BROWSERS_PATH=vendor/playwright uv run playwright install chromium`.
     * **LibreOffice Strategy:** Packaged as a portable component or selectable installer payload (see Architectural Decision Matrix in Section 6).
+
+### Phase 2.5: On-Demand Optional Dependency Installer (CLI & GUI)
+* **Goal:** Keep heavy OCR (Tesseract + language packs) and Office-to-PDF (LibreOffice) engines optional so the base ManiPDF distribution stays lean, while allowing end users to install them effortlessly on demand via a CLI command/flag or a single GUI button.
+* **Installation Strategy (Two-Tier):**
+  * **Primary — Option A (Portable Direct Download into Per-User App Data):** Download, SHA-256 verify, and extract portable binaries and `.traineddata` packs directly into ManiPDF's writable per-user app-data directory (`%LOCALAPPDATA%\ManiPDF\vendor\` on Windows, `~/Library/Application Support/ManiPDF/vendor/` on macOS, `~/.local/share/manipdf/vendor/` on Linux). Requires zero admin/root privileges, works even when the app is installed in a read-only directory (`C:\Program Files`, `/Applications`), and needs no external package managers.
+  * **Fallback — Option B (System Package Manager):** If no portable archive is available for the current OS/architecture or portable staging fails, fall back gracefully to the native OS package manager (`winget` on Windows, `brew` on macOS, `apt`/`dnf`/`pacman` on Linux) with clear progress output and actionable manual instructions as a final safety net.
+* **Deliverables:**
+  * **Runtime Resolver Extension (`src/manipdf/core/runtime.py`):** Add `get_user_vendor_dir()` and enforce strict 3-tier resolution across all resolvers: **(1) Bundled `vendor/` (`"bundled"`) → (2) User App-Data `vendor/` (`"user"`) → (3) System `PATH` & OS fallbacks (`"system"`)**.
+  * **Core Installer Engine (`src/manipdf/core/installer.py`):** Pure core module (zero PySide6/Typer imports) supporting `ocr` (Tesseract + selectable `tessdata` languages, default `eng,deu`) and `office` (LibreOffice), with atomic `.part` downloads, SHA-256 verification, cancellation/progress callbacks, Option A primary install, and Option B package-manager fallback (`method="auto" | "portable" | "system"`).
+  * **CLI Integration (`src/manipdf/cli/main.py`):**
+    * Add `manipdf deps status` to inspect availability, resolved paths, and sources (`bundled` / `user` / `system` / `missing`).
+    * Add `manipdf deps install <ocr|office|all>` with `--lang` (for OCR languages) and `--method auto|portable|system`.
+    * Add an opt-in `--install-missing` flag to `manipdf ocr` and `manipdf to-pdf` so users can auto-install missing optional tools in one command.
+  * **GUI Integration (`src/manipdf/gui/main.py`):**
+    * Add the missing **Office to PDF** sub-tab under *Conversions* wired to `conversions.office_to_pdf`.
+    * Add live dependency status banners and one-click **"Install OCR Engine"** / **"Install LibreOffice"** buttons (with asynchronous `QThreadPool` progress feedback and zero UI blocking) inside the *OCR* and *Office to PDF* tabs so features activate immediately after install without restarting ManiPDF.
+  * **Automated Tests (`tests/unit/test_installer.py`, `tests/unit/test_runtime.py`, `tests/integration/`):** Cover 3-tier resolution precedence (`bundled > user > system`), portable archive extraction & SHA-256 verification, Option B fallback invocation on portable failure, CLI `deps` subcommands and `--install-missing`, and GUI async install button / Office-to-PDF tab workflows.
 
 ### Phase 3: Unified Dual-Entrypoint (GUI + CLI) & PyInstaller Multi-Executable Spec
 * **Goal:** Produce a single installation directory delivering both the desktop GUI app and the fast `manipdf` CLI binary without duplicating Python or Qt libraries.
@@ -147,3 +171,4 @@ manipdf/
 | **macOS CLI `PATH` Setup** | Primary `.pkg` installer with `postinstall` symlink to `/usr/local/bin/manipdf` + secondary `.dmg` with GUI install button. | `.dmg` only. | Dragging an `.app` out of a `.dmg` into `/Applications` cannot execute scripts to modify `PATH`. Only a `.pkg` satisfies zero-touch CLI `PATH` installation during setup. |
 | **Sidebar Theme Selector** | Custom `ThemeSegmentedToggle` (`QFrame` + two mutually exclusive pill `QPushButton`s). | Re-styling the existing `QComboBox`. | Qt renders `QComboBox` popups as native top-level windows, causing inconsistent borders across OSes. A segmented control renders pixel-identically across Windows, macOS, and Linux and switches themes in a single click. |
 | **All-in-One LibreOffice Bundling** | Bundle Tesseract (~40 MB) + Chromium (~120 MB) unconditionally; offer LibreOffice as a selectable installer component (or publish *Standard* ~220 MB vs. *Full All-in-One* ~950 MB installers). | Force-bundle LibreOffice inside every single download. | A full LibreOffice runtime pushes package sizes past 1 GB. Providing an installer component toggle or *Standard* vs. *Full* release assets preserves full offline capability without penalizing users who already have Office/LibreOffice installed. |
+| **On-Demand Optional Package Installer (Phase 2.5)** | **Option A (Primary):** Portable direct download into writable per-user app-data `vendor/` with SHA-256 verification; **Option B (Fallback):** OS package manager (`winget`/`brew`/`apt`). | Rely only on OS package managers, or bundle every optional engine inside the core installer. | Direct portable downloads into per-user app-data work without admin privileges, never fail on read-only install directories (`Program Files` / `/Applications`), and require no pre-installed package managers; falling back to `winget`/`brew`/`apt` covers platforms or components where no portable archive is published. |
