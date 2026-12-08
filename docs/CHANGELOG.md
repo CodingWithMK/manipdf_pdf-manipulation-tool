@@ -1,6 +1,26 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.1] - 2026-12-08
+
+### Added
+- **Segmented Theme Switcher**: Introduced `ThemeSegmentedToggle` (`src/manipdf/gui/widgets/theme_toggle.py`) with `QPainter`-rendered vector sun/moon icons, exclusive `Light` / `Dark` pill segments, `themeChanged` signal, and a padded sidebar footer with a `1px` top divider.
+- **Standardized GUI Layout Helpers**: Added `_configure_tab_layout`, `_create_field_group`, and `_create_action_row` helpers in `src/manipdf/gui/main.py` for consistent margins, spacing, label-to-input pairing, and right-aligned primary action rows.
+- **Categorized Test Suite (`unit`, `integration`, `e2e`)**: Expanded test coverage to 82 passing tests organized by test type (`tests/unit/`, `tests/integration/`, `tests/e2e/`), covering every core module, all 20 CLI commands/options, GUI layout/widget behaviors, real subprocess CLI workflows, and real async GUI-to-core workflows.
+- **Release Blueprint Documentation**: Tracked `docs/plans/` in version control with `DISTRIBUTION_PHASES_PLAN.md` as the v1.0 source of truth and an updated `docs/plans/README.md` index.
+
+### Changed
+- **Sub-Tab Layouts & Sizing**: Refactored all 20 sub-tabs across *Organization*, *Security*, *Modification*, *Conversions*, and *Advanced* to pack controls cleanly toward the top with trailing stretch (preserving expandable stretch on `Merge` and `Extract`).
+- **Bounded Drop Zones & Inputs**: Constrained `FileDropZone` vertical height (`135px` default; `105px` `compact=True` for dual-zone `Overlay`, `Compare`, and preview `Extract` tabs) and capped widths on text inputs (`520px`), `Rotate` angle selector (`160px`), `N-up` spinboxes (`110px`), and `Create Blank` page spinbox (`160px`).
+- **Workspace Hygiene**: Removed tracked macOS `.DS_Store` files, removed deprecated planning documents from `docs/plans/`, and updated `.gitignore`.
+- **Version Bump**: Bumped project version from `0.2.0` to `0.2.1` (`pyproject.toml`, `src/manipdf/core/version.py`, `uv.lock`).
+
+### Fixed
+- **Invisible `QSpinBox` & `QComboBox` Arrows**: Replaced unstyled native indicators with crisp anti-aliased chevron icons and cohesive borders/hover/popup QSS across both Dark and Light themes.
+- **Missing Form Labels & Descriptions**: Added the missing `"Rotation Angle:"` label in `Organization → Rotate` and added description + `"Number of Pages:"` label in `Advanced → Create Blank`.
+- **GUI Page Actions Crash**: Fixed `PageActionTab.run()` referencing non-existent `self.intervals_input` instead of `self.indices_input` when running `Delete`, `Sort`, or `Rotate` from the GUI.
 
 ## [0.2.0] - 2026-06-17
 
