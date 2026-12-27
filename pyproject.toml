@@ -5,20 +5,20 @@ description = "A local, privacy-first PDF manipulation suite."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "mypy>=1.20.0",
     "pdf2image>=1.17.0",
     "pillow>=12.2.0",
     "pymupdf>=1.27.2.2",
     "pypdf>=6.10.0",
     "pyside6>=6.11.0",
     "pytesseract>=0.3.13",
-    "pytest>=9.0.3",
-    "ruff>=0.15.10",
     "typer>=0.24.1",
 ]
 
 [project.scripts]
-manipdf = "manipdf.cli.main:app"
+manipdf = "manipdf.cli.entrypoint:launch"
+
+[project.gui-scripts]
+manipdf-gui = "manipdf.gui.entrypoint:launch"
 
 [tool.ruff]
 line-length = 88
@@ -41,8 +41,17 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "ruff>=0.15.10",
+    "pytest>=9.0.3",
+    "mypy>=1.20.0",
+    {include-group = "packaging"},
+]
+packaging = [
     "pyinstaller>=6.15,<7",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/manipdf"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"assets/images/ManiPDF_Logo.png" = "manipdf/gui/ManiPDF_Logo.png"

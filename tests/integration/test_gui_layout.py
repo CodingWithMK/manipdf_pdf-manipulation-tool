@@ -48,7 +48,7 @@ def test_main_window_initialization(qapp: QApplication) -> None:
 def test_rounded_logo_logic(qapp: QApplication) -> None:
     """Verify that the rounded pixmap generator produces a valid image."""
     window = MainWindow()
-    logo_path = Path(__file__).resolve().parents[2] / "src/manipdf/gui/logo.png"
+    logo_path = Path(__file__).resolve().parents[2] / "assets/images/ManiPDF_Logo.png"
     pixmap = window.get_rounded_pixmap(str(logo_path), 36)
     assert not pixmap.isNull()
     assert pixmap.width() == pixmap.height() == 36

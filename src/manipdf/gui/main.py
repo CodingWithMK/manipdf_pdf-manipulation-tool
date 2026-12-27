@@ -53,6 +53,7 @@ from manipdf.core import (
     security,
     utils,
 )
+from manipdf.core.runtime import get_bundle_root
 from manipdf.gui.widgets import ThemeSegmentedToggle
 
 # --- Styles & Constants ---
@@ -2026,7 +2027,10 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("ManiPDF")
         self.resize(1100, 800)
-        logo_path = str(Path(__file__).with_name("logo.png"))
+        logo = Path(__file__).with_name("ManiPDF_Logo.png")
+        if not logo.is_file():
+            logo = get_bundle_root() / "assets/images/ManiPDF_Logo.png"
+        logo_path = str(logo)
         if Path(logo_path).is_file():
             self.setWindowIcon(QIcon(logo_path))
             QApplication.setWindowIcon(QIcon(logo_path))
@@ -2217,6 +2221,8 @@ def main() -> None:
     window = MainWindow()
     window.show()
     if "--smoke-test" in sys.argv:
+        if window.windowIcon().isNull() or window.logo_label.pixmap().isNull():
+            sys.exit(1)
         QTimer.singleShot(0, app.quit)
     sys.exit(app.exec())
 

@@ -13,10 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def make_icon() -> None:
-    image = Image.open(ROOT / "src/manipdf/gui/logo.png")
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
-    image.save(build / ("manipdf.icns" if sys.platform == "darwin" else "manipdf.ico"))
+    filename = "manipdf.icns" if sys.platform == "darwin" else "manipdf.ico"
+    with Image.open(ROOT / "assets/images/ManiPDF_Logo.png") as image:
+        image.save(build / filename)
 
 
 def smoke(dist: Path) -> None:
@@ -28,6 +29,11 @@ def smoke(dist: Path) -> None:
     suffix = ".exe" if os.name == "nt" else ""
     cli = folder / ("manipdf" + suffix)
     gui = folder / ("manipdf-gui" + suffix)
+    for executable in (cli, gui):
+        if not executable.is_file():
+            raise RuntimeError(f"Missing executable at {executable}")
+    if not mac and list(folder.rglob("_internal")) != [runtime]:
+        raise RuntimeError("Expected one shared _internal directory")
     with TemporaryDirectory() as tmp:
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUTF8="1")
         env.pop("PYTHONPATH", None)

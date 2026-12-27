@@ -127,39 +127,45 @@ name = "manipdf"
 version = "0.2.1"
 source = { editable = "." }
 dependencies = [
-    { name = "mypy" },
     { name = "pdf2image" },
     { name = "pillow" },
     { name = "pymupdf" },
     { name = "pypdf" },
     { name = "pyside6" },
     { name = "pytesseract" },
-    { name = "pytest" },
-    { name = "ruff" },
     { name = "typer" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "mypy" },
+    { name = "pyinstaller" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+packaging = [
     { name = "pyinstaller" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "mypy", specifier = ">=1.20.0" },
     { name = "pdf2image", specifier = ">=1.17.0" },
     { name = "pillow", specifier = ">=12.2.0" },
     { name = "pymupdf", specifier = ">=1.27.2.2" },
     { name = "pypdf", specifier = ">=6.10.0" },
     { name = "pyside6", specifier = ">=6.11.0" },
     { name = "pytesseract", specifier = ">=0.3.13" },
-    { name = "pytest", specifier = ">=9.0.3" },
-    { name = "ruff", specifier = ">=0.15.10" },
     { name = "typer", specifier = ">=0.24.1" },
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pyinstaller", specifier = ">=6.15,<7" }]
+dev = [
+    { name = "mypy", specifier = ">=1.20.0" },
+    { name = "pyinstaller", specifier = ">=6.15,<7" },
+    { name = "pytest", specifier = ">=9.0.3" },
+    { name = "ruff", specifier = ">=0.15.10" },
+]
+packaging = [{ name = "pyinstaller", specifier = ">=6.15,<7" }]
 
 [[package]]
 name = "markdown-it-py"
