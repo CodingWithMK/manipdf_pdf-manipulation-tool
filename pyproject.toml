@@ -39,5 +39,10 @@ disallow_untyped_defs = true
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.15,<7",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/manipdf"]
