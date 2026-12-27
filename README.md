@@ -51,6 +51,8 @@ pip install -e .
 ## 🚀 Quick Start Guide
 
 ### Command Line Interface
+For a standalone desktop and CLI bundle, see the [Phase 3 build instructions](docs/plans/pyinstaller-spec.md).
+
 The CLI is the fastest way to manipulate PDFs. Use `uv run manipdf --help` for a full command list.
 
 **Merge PDFs:**

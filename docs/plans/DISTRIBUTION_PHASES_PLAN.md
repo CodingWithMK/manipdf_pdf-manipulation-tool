@@ -15,7 +15,7 @@ All changes are isolated on semantic branches cut from `main` (never committed d
 * **Phase 1 (GUI & Sidebar Fix):** `fix/gui-layout-widgets-theme-selector`
 * **Phase 2 (Dependency Bundling):** `feat/bundled-runtime-dependencies`
 * **Phase 2.5 (On-Demand Optional Installer):** `feat/on-demand-dependency-installer`
-* **Phase 3 (Dual Entrypoint & Build):** `feat/pyinstaller-gui-cli-bundle`
+* **Phase 3 (Dual Entrypoint & Build):** `feat/phase-3-build-and-optimization`
 * **Phase 4–5 (Installers & CI/CD):** `feat/cross-platform-installers-ci`
 
 ```bash
@@ -33,7 +33,7 @@ git checkout -b fix/gui-layout-widgets-theme-selector
 * **Strict Core-Adapter Separation:** Business logic under `src/manipdf/core/` remains 100% free of PySide6 and Typer imports. GUI fixes touch only `src/manipdf/gui/`.
 * **Bundled-First Binary Resolution:** External tools (`tesseract`, `soffice`, Chromium) are resolved deterministically at runtime in a fixed priority order: (1) bundled directory inside the app package (`sys._MEIPASS` / `vendor/`), (2) application data directory, (3) system `PATH` fallback.
 * **Non-Blocking GUI:** Heavy PDF, OCR, and document conversion jobs run asynchronously in worker threads (`QThread` / `QRunnable`), preserving a sub-16 ms UI frame budget.
-* **Windows Subsystem Parity:** On Windows, a `--windowed` executable must not be reused as the CLI entry point (as `stdout`/`stderr` are suppressed). The GUI (`ManiPDF.exe`) and CLI (`manipdf.exe`) share a single `--onedir` bundle while maintaining separate executable entry points.
+* **Windows Subsystem Parity:** On Windows, a `--windowed` executable must not be reused as the CLI entry point (as `stdout`/`stderr` are suppressed). The GUI (`manipdf-gui.exe`) and CLI (`manipdf.exe`) share a single `--onedir` bundle while maintaining separate executable entry points.
 * **Test & Attribute Compatibility:** Refactoring `src/manipdf/gui/main.py` preserves existing signal/slot contracts and keeps the full test suite (`tests/test_gui.py`, `tests/test_cli.py`) passing.
 
 ---
@@ -137,17 +137,18 @@ manipdf/
 
 ### Phase 3: Unified Dual-Entrypoint (GUI + CLI) & PyInstaller Multi-Executable Spec
 * **Goal:** Produce a single installation directory delivering both the desktop GUI app and the fast `manipdf` CLI binary without duplicating Python or Qt libraries.
+* **Implementation:** [Build and verify both programs](pyinstaller-spec.md). The executable names differ by more than capitalization to support case-insensitive file systems. Native installers remain in Phase 4.
 * **Deliverables:**
   * Update `main.py` and add a dedicated CLI entry point `src/manipdf/cli/entrypoint.py`: launching with no arguments starts the GUI; the CLI executable invokes Typer directly with full `stdout`/`stderr`/exit-code support.
   * Create `packaging/manipdf.spec` using PyInstaller `MERGE`:
-    * Target 1: `ManiPDF` (`console=False`, app icon, macOS `.app` bundle).
+    * Target 1: `manipdf-gui` (`console=False`, app icon, macOS `.app` bundle).
     * Target 2: `manipdf` (`console=True`, sharing the exact same `_internal/` dependency folder so size overhead stays minimal).
   * Bundle `vendor/` payloads cleanly via `datas`/`binaries` in `manipdf.spec`.
 
 ### Phase 4: Native Installers with Automatic CLI `PATH` Registration
 * **Goal:** End users download one installer for their OS, run it, and can immediately launch the desktop app or execute `manipdf --help` in any terminal.
 * **Deliverables:**
-  * **Windows (`packaging/windows/installer.nsi`):** NSIS installer expanding on `docs/plans/windows-nsis.md`. Installs into `$PROGRAMFILES64\ManiPDF`, creates Start Menu/Desktop shortcuts pointing to `ManiPDF.exe`, and registers `$INSTDIR` (housing `manipdf.exe`) into the system/user `PATH` via the NSIS `EnVar` plugin (with clean removal on uninstall).
+  * **Windows (`packaging/windows/installer.nsi`):** NSIS installer expanding on `docs/plans/windows-nsis.md`. Installs into `$PROGRAMFILES64\ManiPDF`, creates Start Menu/Desktop shortcuts pointing to `manipdf-gui.exe`, and registers `$INSTDIR` (housing `manipdf.exe`) into the system/user `PATH` via the NSIS `EnVar` plugin (with clean removal on uninstall).
   * **macOS (`packaging/macos/build_pkg.sh` + optional `.dmg`):** Standard `.pkg` installer placing `ManiPDF.app` into `/Applications/` and running a `postinstall` script to symlink `/usr/local/bin/manipdf` to `/Applications/ManiPDF.app/Contents/MacOS/manipdf`. Additionally provide an in-app menu action (*"Install CLI Command in PATH"*) for users opting for the drag-and-drop `.dmg`.
   * **Linux (`packaging/linux/build_deb.sh` + `build_appimage.sh`):** `.deb` package installing to `/opt/manipdf/`, symlinking `/usr/bin/manipdf`, and installing `/usr/share/applications/manipdf.desktop`; plus a portable `.AppImage` for non-Debian distributions.
 
@@ -167,7 +168,7 @@ manipdf/
 
 | Technical Decision | Recommended Approach | Alternatives Considered | Trade-off Rationale |
 | :--- | :--- | :--- | :--- |
-| **Windows GUI + CLI Binary** | PyInstaller `MERGE` producing two binaries (`ManiPDF.exe` GUI + `manipdf.exe` Console) sharing one `--onedir` bundle. | Single `.exe` using `AttachConsole()`. | `AttachConsole()` on Windows breaks shell piping, PowerShell output redirection, and exit codes. Two lightweight entry wrappers over one `_internal/` folder add under 2 MB while behaving 100% natively. |
+| **Windows GUI + CLI Binary** | PyInstaller `MERGE` producing two binaries (`manipdf-gui.exe` GUI + `manipdf.exe` Console) sharing one `--onedir` bundle. | Single `.exe` using `AttachConsole()`. | `AttachConsole()` on Windows breaks shell piping, PowerShell output redirection, and exit codes. Both executables share a single `_internal/` folder. |
 | **macOS CLI `PATH` Setup** | Primary `.pkg` installer with `postinstall` symlink to `/usr/local/bin/manipdf` + secondary `.dmg` with GUI install button. | `.dmg` only. | Dragging an `.app` out of a `.dmg` into `/Applications` cannot execute scripts to modify `PATH`. Only a `.pkg` satisfies zero-touch CLI `PATH` installation during setup. |
 | **Sidebar Theme Selector** | Custom `ThemeSegmentedToggle` (`QFrame` + two mutually exclusive pill `QPushButton`s). | Re-styling the existing `QComboBox`. | Qt renders `QComboBox` popups as native top-level windows, causing inconsistent borders across OSes. A segmented control renders pixel-identically across Windows, macOS, and Linux and switches themes in a single click. |
 | **All-in-One LibreOffice Bundling** | Bundle Tesseract (~40 MB) + Chromium (~120 MB) unconditionally; offer LibreOffice as a selectable installer component (or publish *Standard* ~220 MB vs. *Full All-in-One* ~950 MB installers). | Force-bundle LibreOffice inside every single download. | A full LibreOffice runtime pushes package sizes past 1 GB. Providing an installer component toggle or *Standard* vs. *Full* release assets preserves full offline capability without penalizing users who already have Office/LibreOffice installed. |
