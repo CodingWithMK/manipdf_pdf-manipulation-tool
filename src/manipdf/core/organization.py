@@ -76,7 +76,7 @@ def extract_pages_as_separate_pdfs(
     generated_files = []
 
     with fitz.open(input_path) as doc:
-        for idx, page_idx in enumerate(page_indices):
+        for page_idx in page_indices:
             if page_idx < 0 or page_idx >= len(doc):
                 continue
 

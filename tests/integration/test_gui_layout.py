@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,12 +48,10 @@ def test_main_window_initialization(qapp: QApplication) -> None:
 def test_rounded_logo_logic(qapp: QApplication) -> None:
     """Verify that the rounded pixmap generator produces a valid image."""
     window = MainWindow()
-    logo_path = "docs/images/ManiPDF-logo.png"
-    if os.path.exists(logo_path):
-        pixmap = window.get_rounded_pixmap(logo_path, 36)
-        assert not pixmap.isNull()
-        assert pixmap.width() == 36
-        assert pixmap.height() == 36
+    logo_path = Path(__file__).resolve().parents[2] / "src/manipdf/gui/logo.png"
+    pixmap = window.get_rounded_pixmap(str(logo_path), 36)
+    assert not pixmap.isNull()
+    assert pixmap.width() == pixmap.height() == 36
 
 
 def test_navigation_and_state(qapp: QApplication) -> None:
@@ -247,18 +244,18 @@ def test_all_sub_tabs_instantiate_with_standard_layout(qapp: QApplication) -> No
         for tab_idx, name in enumerate(tab_names):
             tab = tab_widget.widget(tab_idx)
             assert isinstance(tab, ToolTab)
-            margins = tab.layout.contentsMargins()
+            margins = tab.layout().contentsMargins()
             assert (
                 margins.left(),
                 margins.top(),
                 margins.right(),
                 margins.bottom(),
             ) == (24, 20, 24, 24)
-            assert tab.layout.spacing() == 14
-            assert tab.layout.alignment() == Qt.AlignmentFlag.AlignTop
+            assert tab.layout().spacing() == 14
+            assert tab.layout().alignment() == Qt.AlignmentFlag.AlignTop
 
             if name not in expandable_tabs:
-                last_item = tab.layout.itemAt(tab.layout.count() - 1)
+                last_item = tab.layout().itemAt(tab.layout().count() - 1)
                 assert isinstance(last_item, QSpacerItem)
 
 

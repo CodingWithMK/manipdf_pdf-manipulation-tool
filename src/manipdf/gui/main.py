@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 import tempfile
@@ -648,9 +647,9 @@ class FileDropZone(QFrame):
 class BasePanel(QWidget):
     def __init__(self, title: str, description: str) -> None:
         super().__init__()
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(30, 24, 30, 24)
-        self.layout.setSpacing(14)
+        panel_layout = QVBoxLayout(self)
+        panel_layout.setContentsMargins(30, 24, 30, 24)
+        panel_layout.setSpacing(14)
 
         header_layout = QVBoxLayout()
         header_layout.setContentsMargins(0, 0, 0, 0)
@@ -661,11 +660,11 @@ class BasePanel(QWidget):
         desc_label.setObjectName("HeaderDesc")
         header_layout.addWidget(title_label)
         header_layout.addWidget(desc_label)
-        self.layout.addLayout(header_layout)
+        panel_layout.addLayout(header_layout)
 
         self.content_layout = QVBoxLayout()
         self.content_layout.setContentsMargins(0, 0, 0, 0)
-        self.layout.addLayout(self.content_layout, 1)
+        panel_layout.addLayout(self.content_layout, 1)
 
     def show_toast(self, message: str, toast_type: str = "success") -> None:
         ToastNotification(self.window(), message, toast_type)
@@ -674,8 +673,8 @@ class BasePanel(QWidget):
 class ToolTab(QWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.layout = QVBoxLayout(self)
-        _configure_tab_layout(self.layout)
+        self.content_layout = QVBoxLayout(self)
+        _configure_tab_layout(self.content_layout)
         self._is_busy = False
 
     _configure_tab_layout = staticmethod(_configure_tab_layout)
@@ -727,8 +726,11 @@ class ToolTab(QWidget):
             self._active_btn.setText(self._original_btn_text)
         QApplication.restoreOverrideCursor()
 
+    success_callback: Callable[[Any], None] | None = None
+
     def on_task_success(self, result: Any) -> None:
-        pass
+        if self.success_callback is not None:
+            self.success_callback(result)
 
     def on_task_error(self, error_msg: str) -> None:
         if hasattr(self, "parent_panel"):
@@ -742,13 +744,13 @@ class MergeTab(ToolTab):
     def __init__(self, parent_panel: BasePanel) -> None:
         super().__init__()
         self.parent_panel = parent_panel
-        self.layout.addWidget(
+        self.content_layout.addWidget(
             _create_description_label(
                 "Combine multiple PDF files into one sequential document."
             )
         )
         self.drop_zone = FileDropZone(multiple=True)
-        self.layout.addWidget(self.drop_zone)
+        self.content_layout.addWidget(self.drop_zone)
 
         list_section = QVBoxLayout()
         list_section.setContentsMargins(0, 0, 0, 0)
@@ -761,13 +763,13 @@ class MergeTab(ToolTab):
         self.file_list.setCursor(Qt.CursorShape.PointingHandCursor)
         list_section.addWidget(list_label)
         list_section.addWidget(self.file_list, 1)
-        self.layout.addLayout(list_section, 1)
+        self.content_layout.addLayout(list_section, 1)
 
         self.action_btn = QPushButton("Merge Files")
         self.action_btn.setObjectName("PrimaryButton")
         self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_btn.clicked.connect(self.run)
-        self.layout.addLayout(_create_action_row(self.action_btn))
+        self.content_layout.addLayout(_create_action_row(self.action_btn))
 
         self.drop_zone.files_dropped.connect(self.add_files)
         self.selected_files: list[Path] = []
@@ -814,19 +816,19 @@ class SplitTab(ToolTab):
     def __init__(self, parent_panel: BasePanel) -> None:
         super().__init__()
         self.parent_panel = parent_panel
-        self.layout.addWidget(
+        self.content_layout.addWidget(
             _create_description_label("Split a PDF into individual pages.")
         )
         self.drop_zone = FileDropZone(multiple=False)
-        self.layout.addWidget(self.drop_zone)
+        self.content_layout.addWidget(self.drop_zone)
         self.file_path: Path | None = None
 
         self.action_btn = QPushButton("Split PDF")
         self.action_btn.setObjectName("PrimaryButton")
         self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_btn.clicked.connect(self.run)
-        self.layout.addLayout(_create_action_row(self.action_btn))
-        self.layout.addStretch(1)
+        self.content_layout.addLayout(_create_action_row(self.action_btn))
+        self.content_layout.addStretch(1)
 
         self.drop_zone.files_dropped.connect(self.set_file)
 
@@ -852,22 +854,24 @@ class SplitTab(ToolTab):
 
     def on_task_success(self, result: Any) -> None:
         self.file_path = None
-        self.drop_zone.label.setText(
-            "Drag and drop PDF files here\nor click to browse"
-        )
+        self.drop_zone.label.setText("Drag and drop PDF files here\nor click to browse")
         self.parent_panel.show_toast(
             f"PDF split into directory:\n{self._task_context['out']}"
         )
 
 
 class SelectiveExtractTab(ToolTab):
+    PAGE_WIDTH = 190
+
     def __init__(self, parent_panel: BasePanel) -> None:
         super().__init__()
         self.parent_panel = parent_panel
         self.file_path: Path | None = None
-        self.thumbnails: list[Any] = []
+        self._page_count = 0
+        self._generation = 0
+        self._window = (0, 0)
 
-        self.layout.addWidget(
+        self.content_layout.addWidget(
             _create_description_label(
                 "Select specific page intervals to extract into a new document."
             )
@@ -875,7 +879,7 @@ class SelectiveExtractTab(ToolTab):
 
         self.drop_zone = FileDropZone(multiple=False, compact=True)
         self.drop_zone.files_dropped.connect(self.load_pdf)
-        self.layout.addWidget(self.drop_zone)
+        self.content_layout.addWidget(self.drop_zone)
 
         # Viewer Area
         self.scroll_area = QScrollArea()
@@ -887,7 +891,7 @@ class SelectiveExtractTab(ToolTab):
         self.viewer_layout.setSpacing(20)
         self.viewer_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.scroll_area.setWidget(self.viewer_widget)
-        self.layout.addWidget(self.scroll_area, 1)
+        self.content_layout.addWidget(self.scroll_area, 1)
 
         # Input Area
         self.intervals_input = _configure_text_input(
@@ -898,7 +902,7 @@ class SelectiveExtractTab(ToolTab):
             "Page Intervals (e.g., 1-5, 8, 11-13):", self.intervals_input
         )
         self.input_label: QLabel = intervals_group.label  # type: ignore[attr-defined]
-        self.layout.addWidget(intervals_group)
+        self.content_layout.addWidget(intervals_group)
 
         # Separate pages checkbox
         self.separate_pages_checkbox = QCheckBox(
@@ -911,36 +915,86 @@ class SelectiveExtractTab(ToolTab):
             "inside a folder you choose. When disabled (default), all pages are "
             "combined into a single PDF."
         )
-        self.layout.addWidget(self.separate_pages_checkbox)
+        self.content_layout.addWidget(self.separate_pages_checkbox)
 
         self.action_btn = QPushButton("Extract Selected Pages")
         self.action_btn.setObjectName("PrimaryButton")
         self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_btn.clicked.connect(self.run)
-        self.layout.addLayout(_create_action_row(self.action_btn))
+        self.content_layout.addLayout(_create_action_row(self.action_btn))
+
+        self._scroll_timer = QTimer(self)
+        self._scroll_timer.setSingleShot(True)
+        self._scroll_timer.setInterval(80)
+        self._scroll_timer.timeout.connect(self._refresh_preview)
+        bar = self.scroll_area.horizontalScrollBar()
+        bar.valueChanged.connect(self._schedule)
+        bar.rangeChanged.connect(self._schedule)
+
+    @Slot()
+    def _schedule(self) -> None:
+        self._scroll_timer.start()
 
     def load_pdf(self, paths: list[Path]) -> None:
         if not paths:
             return
+        if self._is_busy and self._task_context.get("mode") != "loading_thumbnails":
+            self.parent_panel.show_toast("Wait for extraction to finish.", "error")
+            return
+        self._generation += 1
         self.file_path = paths[0]
         self.drop_zone.label.setText(f"Selected: {self.file_path.name}")
         self.intervals_input.clear()
+        self._page_count = 0
+        self._window = (0, 0)
         self.clear_viewer()
+        self.viewer_layout.setContentsMargins(10, 10, 10, 10)
+        self.viewer_widget.setMinimumWidth(0)
+        self.scroll_area.horizontalScrollBar().setValue(0)
+        self._refresh_preview()
 
-        # Load thumbnails asynchronously
+    def _refresh_preview(self) -> None:
+        if self._is_busy or not self.file_path:
+            return
+        first = self.scroll_area.horizontalScrollBar().value() // self.PAGE_WIDTH
+        visible = self.scroll_area.viewport().width() // self.PAGE_WIDTH + 2
+        left, right = self._window
+        if (
+            self._page_count
+            and left <= first
+            and right >= min(first + visible, self._page_count)
+        ):
+            return
+        start = max(0, first - 3)
         self.run_task(
             self.action_btn,
             "Loading Viewer...",
-            utils.get_pdf_thumbnails,
+            utils.preview_window,
             self.file_path,
-            gui_context={"mode": "loading_thumbnails"},
+            start,
+            max(8, visible + 6),
+            gui_context={
+                "mode": "loading_thumbnails",
+                "generation": self._generation,
+                "start": start,
+            },
         )
+
+    def on_task_error(self, error_msg: str) -> None:
+        if self._task_context.get("mode") == "loading_thumbnails":
+            if self._task_context["generation"] != self._generation:
+                self._refresh_preview()
+                return
+            self.file_path = None
+            self.clear_viewer()
+            self.drop_zone.label.setText("Select a PDF")
+        super().on_task_error(error_msg)
 
     def clear_viewer(self) -> None:
         while self.viewer_layout.count():
             item = self.viewer_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            if item and (widget := item.widget()):
+                widget.deleteLater()
 
     def validate_input(self, text: str) -> None:
         if not text.strip():
@@ -967,8 +1021,7 @@ class SelectiveExtractTab(ToolTab):
             return
 
         try:
-            max_pages = utils.get_page_count(self.file_path)
-            indices = utils.parse_page_intervals(interval_str, max_pages)
+            indices = utils.parse_page_intervals(interval_str, self._page_count)
         except ValueError as e:
             self.parent_panel.show_toast(str(e), "error")
             return
@@ -1012,7 +1065,19 @@ class SelectiveExtractTab(ToolTab):
     def on_task_success(self, result: Any) -> None:
         mode = self._task_context.get("mode")
         if mode == "loading_thumbnails":
-            self.display_thumbnails(result)
+            if self._task_context["generation"] == self._generation:
+                self._page_count, images = result
+                if not self._page_count:
+                    self.on_task_error("PDF has no pages")
+                    return
+                start = self._task_context["start"]
+                self._window = (start, start + len(images))
+                self.viewer_widget.setMinimumWidth(self._page_count * self.PAGE_WIDTH)
+                self.viewer_layout.setContentsMargins(
+                    10 + start * self.PAGE_WIDTH, 10, 10, 10
+                )
+                self.display_thumbnails(images, start)
+            self._refresh_preview()
         elif mode == "extracting":
             self.parent_panel.show_toast(
                 f"Pages extracted successfully to:\n{self._task_context['out']}"
@@ -1024,9 +1089,9 @@ class SelectiveExtractTab(ToolTab):
                 f"{self._task_context['out']}"
             )
 
-    def display_thumbnails(self, thumbnails_data: list[bytes]) -> None:
+    def display_thumbnails(self, thumbnails_data: list[bytes], start: int = 0) -> None:
         self.clear_viewer()
-        for i, data in enumerate(thumbnails_data):
+        for i, data in enumerate(thumbnails_data, start):
             pixmap = QPixmap()
             pixmap.loadFromData(data)
 
@@ -1045,6 +1110,7 @@ class SelectiveExtractTab(ToolTab):
             page_num.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             container_widget = QWidget()
+            container_widget.setFixedWidth(self.PAGE_WIDTH - 20)
             container_layout = QVBoxLayout(container_widget)
             container_layout.addWidget(label)
             container_layout.addWidget(page_num)
@@ -1064,11 +1130,11 @@ class PageActionTab(ToolTab):
             "redact": "Black out text.",
             "rotate": "Rotate pages.",
         }
-        self.layout.addWidget(
+        self.content_layout.addWidget(
             _create_description_label(desc.get(mode, "Perform operation."))
         )
         self.drop_zone = FileDropZone(multiple=False)
-        self.layout.addWidget(self.drop_zone)
+        self.content_layout.addWidget(self.drop_zone)
         self.file_path: Path | None = None
 
         field_label = (
@@ -1077,9 +1143,7 @@ class PageActionTab(ToolTab):
         placeholder = (
             "e.g., 1, 2, 5-8" if mode != "redact" else "Enter text to redact..."
         )
-        self.indices_input = _configure_text_input(
-            QLineEdit(), placeholder=placeholder
-        )
+        self.indices_input = _configure_text_input(QLineEdit(), placeholder=placeholder)
         pages_group = _create_field_group(field_label, self.indices_input)
         self.input_label: QLabel = pages_group.label  # type: ignore[attr-defined]
 
@@ -1103,16 +1167,16 @@ class PageActionTab(ToolTab):
             fields_row.addWidget(pages_group, 3)
             fields_row.addWidget(angle_group, 0)
             fields_row.addStretch(1)
-            self.layout.addLayout(fields_row)
+            self.content_layout.addLayout(fields_row)
         else:
-            self.layout.addWidget(pages_group)
+            self.content_layout.addWidget(pages_group)
 
         self.action_btn = QPushButton(f"{mode.capitalize()} Pages")
         self.action_btn.setObjectName("PrimaryButton")
         self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_btn.clicked.connect(self.run)
-        self.layout.addLayout(_create_action_row(self.action_btn))
-        self.layout.addStretch(1)
+        self.content_layout.addLayout(_create_action_row(self.action_btn))
+        self.content_layout.addStretch(1)
 
         self.drop_zone.files_dropped.connect(self._on_file_dropped)
 
@@ -1215,11 +1279,11 @@ class OrganizationPanel(BasePanel):
         # N-up tab
         nup = ToolTab()
         nup.parent_panel = self  # type: ignore[attr-defined]
-        nup.layout.addWidget(
+        nup.content_layout.addWidget(
             _create_description_label("Layout multiple pages on a single sheet.")
         )
         dz = FileDropZone(multiple=False)
-        nup.layout.addWidget(dz)
+        nup.content_layout.addWidget(dz)
 
         grid = QHBoxLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -1251,7 +1315,7 @@ class OrganizationPanel(BasePanel):
         grid.addSpacing(8)
         grid.addWidget(cols)
         grid.addStretch(1)
-        nup.layout.addLayout(grid)
+        nup.content_layout.addLayout(grid)
 
         nup.rows_spin = rows  # type: ignore[attr-defined]
         nup.cols_spin = cols  # type: ignore[attr-defined]
@@ -1260,8 +1324,8 @@ class OrganizationPanel(BasePanel):
         btn = QPushButton("Create N-up")
         btn.setObjectName("PrimaryButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        nup.layout.addLayout(_create_action_row(btn))
-        nup.layout.addStretch(1)
+        nup.content_layout.addLayout(_create_action_row(btn))
+        nup.content_layout.addStretch(1)
 
         def on_nup_success(_r: Any) -> None:
             nup.path = None  # type: ignore[attr-defined]
@@ -1289,7 +1353,7 @@ class OrganizationPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        nup.on_task_success = on_nup_success  # type: ignore[method-assign]
+        nup.success_callback = on_nup_success
         dz.files_dropped.connect(on_nup_drop)
         btn.clicked.connect(on_nup_run)
         tabs.addTab(nup, "N-up")
@@ -1297,7 +1361,7 @@ class OrganizationPanel(BasePanel):
         # Overlay tab
         ovl = ToolTab()
         ovl.parent_panel = self  # type: ignore[attr-defined]
-        ovl.layout.addWidget(
+        ovl.content_layout.addWidget(
             _create_description_label("Overlay (stamp) one PDF onto another.")
         )
         dz1 = FileDropZone(multiple=False, compact=True)
@@ -1310,7 +1374,7 @@ class OrganizationPanel(BasePanel):
         dual_zones.setSpacing(12)
         dual_zones.addWidget(dz1)
         dual_zones.addWidget(dz2)
-        ovl.layout.addLayout(dual_zones)
+        ovl.content_layout.addLayout(dual_zones)
 
         ovl.main_drop_zone = dz1  # type: ignore[attr-defined]
         ovl.overlay_drop_zone = dz2  # type: ignore[attr-defined]
@@ -1318,8 +1382,8 @@ class OrganizationPanel(BasePanel):
         btn_ovl = QPushButton("Overlay PDFs")
         btn_ovl.setObjectName("PrimaryButton")
         btn_ovl.setCursor(Qt.CursorShape.PointingHandCursor)
-        ovl.layout.addLayout(_create_action_row(btn_ovl))
-        ovl.layout.addStretch(1)
+        ovl.content_layout.addLayout(_create_action_row(btn_ovl))
+        ovl.content_layout.addStretch(1)
 
         def on_ovl_success(_r: Any) -> None:
             ovl.main = None  # type: ignore[attr-defined]
@@ -1355,7 +1419,7 @@ class OrganizationPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        ovl.on_task_success = on_ovl_success  # type: ignore[method-assign]
+        ovl.success_callback = on_ovl_success
         dz1.files_dropped.connect(on_ovl_main_drop)
         dz2.files_dropped.connect(on_ovl_stamp_drop)
         btn_ovl.clicked.connect(on_ovl_run)
@@ -1374,17 +1438,19 @@ class SecurityPanel(BasePanel):
         # Encrypt tab
         enc = ToolTab()
         enc.parent_panel = self  # type: ignore[attr-defined]
-        enc.layout.addWidget(_create_description_label("Encrypt PDF with password."))
+        enc.content_layout.addWidget(
+            _create_description_label("Encrypt PDF with password.")
+        )
         dz = FileDropZone(multiple=False)
-        enc.layout.addWidget(dz)
+        enc.content_layout.addWidget(dz)
         pw = _configure_text_input(QLineEdit(), placeholder="Enter password...")
         pw.setEchoMode(QLineEdit.EchoMode.Password)
-        enc.layout.addWidget(_create_field_group("Password:", pw))
+        enc.content_layout.addWidget(_create_field_group("Password:", pw))
         btn = QPushButton("Encrypt PDF")
         btn.setObjectName("PrimaryButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        enc.layout.addLayout(_create_action_row(btn))
-        enc.layout.addStretch(1)
+        enc.content_layout.addLayout(_create_action_row(btn))
+        enc.content_layout.addStretch(1)
 
         def on_enc_success(_r: Any) -> None:
             enc.path = None  # type: ignore[attr-defined]
@@ -1414,7 +1480,7 @@ class SecurityPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        enc.on_task_success = on_enc_success  # type: ignore[method-assign]
+        enc.success_callback = on_enc_success
         dz.files_dropped.connect(on_enc_drop)
         btn.clicked.connect(on_enc_run)
         tabs.addTab(enc, "Encrypt")
@@ -1422,17 +1488,19 @@ class SecurityPanel(BasePanel):
         # Decrypt tab
         dec = ToolTab()
         dec.parent_panel = self  # type: ignore[attr-defined]
-        dec.layout.addWidget(_create_description_label("Remove password from PDF."))
+        dec.content_layout.addWidget(
+            _create_description_label("Remove password from PDF.")
+        )
         dz_d = FileDropZone(multiple=False)
-        dec.layout.addWidget(dz_d)
+        dec.content_layout.addWidget(dz_d)
         pw_d = _configure_text_input(QLineEdit(), placeholder="Enter password...")
         pw_d.setEchoMode(QLineEdit.EchoMode.Password)
-        dec.layout.addWidget(_create_field_group("Password:", pw_d))
+        dec.content_layout.addWidget(_create_field_group("Password:", pw_d))
         btn_d = QPushButton("Decrypt PDF")
         btn_d.setObjectName("PrimaryButton")
         btn_d.setCursor(Qt.CursorShape.PointingHandCursor)
-        dec.layout.addLayout(_create_action_row(btn_d))
-        dec.layout.addStretch(1)
+        dec.content_layout.addLayout(_create_action_row(btn_d))
+        dec.content_layout.addStretch(1)
 
         def on_dec_success(result: Any) -> None:
             if result:
@@ -1465,7 +1533,7 @@ class SecurityPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        dec.on_task_success = on_dec_success  # type: ignore[method-assign]
+        dec.success_callback = on_dec_success
         dz_d.files_dropped.connect(on_dec_drop)
         btn_d.clicked.connect(on_dec_run)
         tabs.addTab(dec, "Decrypt")
@@ -1476,16 +1544,16 @@ class SecurityPanel(BasePanel):
         # Watermark tab
         wm = ToolTab()
         wm.parent_panel = self  # type: ignore[attr-defined]
-        wm.layout.addWidget(_create_description_label("Add text watermark."))
+        wm.content_layout.addWidget(_create_description_label("Add text watermark."))
         dz_w = FileDropZone(multiple=False)
-        wm.layout.addWidget(dz_w)
+        wm.content_layout.addWidget(dz_w)
         txt = _configure_text_input(QLineEdit(), placeholder="Enter watermark text...")
-        wm.layout.addWidget(_create_field_group("Watermark Text:", txt))
+        wm.content_layout.addWidget(_create_field_group("Watermark Text:", txt))
         btn_w = QPushButton("Add Watermark")
         btn_w.setObjectName("PrimaryButton")
         btn_w.setCursor(Qt.CursorShape.PointingHandCursor)
-        wm.layout.addLayout(_create_action_row(btn_w))
-        wm.layout.addStretch(1)
+        wm.content_layout.addLayout(_create_action_row(btn_w))
+        wm.content_layout.addStretch(1)
 
         def on_wm_success(_r: Any) -> None:
             wm.path = None  # type: ignore[attr-defined]
@@ -1515,7 +1583,7 @@ class SecurityPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        wm.on_task_success = on_wm_success  # type: ignore[method-assign]
+        wm.success_callback = on_wm_success
         dz_w.files_dropped.connect(on_wm_drop)
         btn_w.clicked.connect(on_wm_run)
         tabs.addTab(wm, "Watermark")
@@ -1533,18 +1601,18 @@ class ModificationPanel(BasePanel):
         # Edit Text tab
         et = ToolTab()
         et.parent_panel = self  # type: ignore[attr-defined]
-        et.layout.addWidget(_create_description_label("Find and Replace Text."))
+        et.content_layout.addWidget(_create_description_label("Find and Replace Text."))
         dz = FileDropZone(multiple=False)
-        et.layout.addWidget(dz)
+        et.content_layout.addWidget(dz)
         f_in = _configure_text_input(QLineEdit(), placeholder="Text to find...")
         r_in = _configure_text_input(QLineEdit(), placeholder="Replacement text...")
-        et.layout.addWidget(_create_field_group("Find:", f_in))
-        et.layout.addWidget(_create_field_group("Replace:", r_in))
+        et.content_layout.addWidget(_create_field_group("Find:", f_in))
+        et.content_layout.addWidget(_create_field_group("Replace:", r_in))
         btn = QPushButton("Replace Text")
         btn.setObjectName("PrimaryButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        et.layout.addLayout(_create_action_row(btn))
-        et.layout.addStretch(1)
+        et.content_layout.addLayout(_create_action_row(btn))
+        et.content_layout.addStretch(1)
 
         def on_et_success(count: Any) -> None:
             et.path = None  # type: ignore[attr-defined]
@@ -1578,7 +1646,7 @@ class ModificationPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        et.on_task_success = on_et_success  # type: ignore[method-assign]
+        et.success_callback = on_et_success
         dz.files_dropped.connect(on_et_drop)
         btn.clicked.connect(on_et_run)
         tabs.addTab(et, "Edit Text")
@@ -1586,17 +1654,17 @@ class ModificationPanel(BasePanel):
         # Page Numbers tab
         pn = ToolTab()
         pn.parent_panel = self  # type: ignore[attr-defined]
-        pn.layout.addWidget(_create_description_label("Add page numbers."))
+        pn.content_layout.addWidget(_create_description_label("Add page numbers."))
         dz_p = FileDropZone(multiple=False)
-        pn.layout.addWidget(dz_p)
+        pn.content_layout.addWidget(dz_p)
         fmt = _configure_text_input(QLineEdit())
         fmt.setText("Page {page} of {total}")
-        pn.layout.addWidget(_create_field_group("Format:", fmt))
+        pn.content_layout.addWidget(_create_field_group("Format:", fmt))
         btn_p = QPushButton("Add Page Numbers")
         btn_p.setObjectName("PrimaryButton")
         btn_p.setCursor(Qt.CursorShape.PointingHandCursor)
-        pn.layout.addLayout(_create_action_row(btn_p))
-        pn.layout.addStretch(1)
+        pn.content_layout.addLayout(_create_action_row(btn_p))
+        pn.content_layout.addStretch(1)
 
         def on_pn_success(_x: Any) -> None:
             pn.path = None  # type: ignore[attr-defined]
@@ -1625,7 +1693,7 @@ class ModificationPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        pn.on_task_success = on_pn_success  # type: ignore[method-assign]
+        pn.success_callback = on_pn_success
         dz_p.files_dropped.connect(on_pn_drop)
         btn_p.clicked.connect(on_pn_run)
         tabs.addTab(pn, "Page Numbers")
@@ -1633,14 +1701,14 @@ class ModificationPanel(BasePanel):
         # Compress tab
         comp = ToolTab()
         comp.parent_panel = self  # type: ignore[attr-defined]
-        comp.layout.addWidget(_create_description_label("Compress PDF size."))
+        comp.content_layout.addWidget(_create_description_label("Compress PDF size."))
         dz_c = FileDropZone(multiple=False)
-        comp.layout.addWidget(dz_c)
+        comp.content_layout.addWidget(dz_c)
         btn_c = QPushButton("Compress")
         btn_c.setObjectName("PrimaryButton")
         btn_c.setCursor(Qt.CursorShape.PointingHandCursor)
-        comp.layout.addLayout(_create_action_row(btn_c))
-        comp.layout.addStretch(1)
+        comp.content_layout.addLayout(_create_action_row(btn_c))
+        comp.content_layout.addStretch(1)
 
         def on_comp_success(_x: Any) -> None:
             comp.path = None  # type: ignore[attr-defined]
@@ -1668,7 +1736,7 @@ class ModificationPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        comp.on_task_success = on_comp_success  # type: ignore[method-assign]
+        comp.success_callback = on_comp_success
         dz_c.files_dropped.connect(on_comp_drop)
         btn_c.clicked.connect(on_comp_run)
         tabs.addTab(comp, "Compress")
@@ -1686,18 +1754,18 @@ class ConversionPanel(BasePanel):
         # Images to PDF tab
         i2p = ToolTab()
         i2p.parent_panel = self  # type: ignore[attr-defined]
-        i2p.layout.addWidget(
+        i2p.content_layout.addWidget(
             _create_description_label(
                 "Convert one or more image files into a single PDF document."
             )
         )
         dz = FileDropZone(multiple=True)
-        i2p.layout.addWidget(dz)
+        i2p.content_layout.addWidget(dz)
         btn = QPushButton("Convert to PDF")
         btn.setObjectName("PrimaryButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        i2p.layout.addLayout(_create_action_row(btn))
-        i2p.layout.addStretch(1)
+        i2p.content_layout.addLayout(_create_action_row(btn))
+        i2p.content_layout.addStretch(1)
         i2p.files = []  # type: ignore[attr-defined]
 
         def on_i2p_success(_x: Any) -> None:
@@ -1725,7 +1793,7 @@ class ConversionPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        i2p.on_task_success = on_i2p_success  # type: ignore[method-assign]
+        i2p.success_callback = on_i2p_success
         dz.files_dropped.connect(on_i2p_drop)
         btn.clicked.connect(on_i2p_run)
         tabs.addTab(i2p, "Images to PDF")
@@ -1733,18 +1801,18 @@ class ConversionPanel(BasePanel):
         # PDF to Images tab
         p2i = ToolTab()
         p2i.parent_panel = self  # type: ignore[attr-defined]
-        p2i.layout.addWidget(
+        p2i.content_layout.addWidget(
             _create_description_label(
                 "Export every page of a PDF document as individual image files."
             )
         )
         dz_p = FileDropZone(multiple=False)
-        p2i.layout.addWidget(dz_p)
+        p2i.content_layout.addWidget(dz_p)
         btn_p = QPushButton("Convert to Images")
         btn_p.setObjectName("PrimaryButton")
         btn_p.setCursor(Qt.CursorShape.PointingHandCursor)
-        p2i.layout.addLayout(_create_action_row(btn_p))
-        p2i.layout.addStretch(1)
+        p2i.content_layout.addLayout(_create_action_row(btn_p))
+        p2i.content_layout.addStretch(1)
 
         def on_p2i_success(_x: Any) -> None:
             p2i.path = None  # type: ignore[attr-defined]
@@ -1770,7 +1838,7 @@ class ConversionPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        p2i.on_task_success = on_p2i_success  # type: ignore[method-assign]
+        p2i.success_callback = on_p2i_success
         dz_p.files_dropped.connect(on_p2i_drop)
         btn_p.clicked.connect(on_p2i_run)
         tabs.addTab(p2i, "PDF to Images")
@@ -1788,18 +1856,18 @@ class AdvancedPanel(BasePanel):
         # OCR tab
         ocr = ToolTab()
         ocr.parent_panel = self  # type: ignore[attr-defined]
-        ocr.layout.addWidget(
+        ocr.content_layout.addWidget(
             _create_description_label(
                 "Run optical character recognition to make scanned PDFs searchable."
             )
         )
         dz = FileDropZone(multiple=False)
-        ocr.layout.addWidget(dz)
+        ocr.content_layout.addWidget(dz)
         btn = QPushButton("Run OCR")
         btn.setObjectName("PrimaryButton")
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        ocr.layout.addLayout(_create_action_row(btn))
-        ocr.layout.addStretch(1)
+        ocr.content_layout.addLayout(_create_action_row(btn))
+        ocr.content_layout.addStretch(1)
 
         def on_ocr_success(_x: Any) -> None:
             ocr.path = None  # type: ignore[attr-defined]
@@ -1827,7 +1895,7 @@ class AdvancedPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        ocr.on_task_success = on_ocr_success  # type: ignore[method-assign]
+        ocr.success_callback = on_ocr_success
         dz.files_dropped.connect(on_ocr_drop)
         btn.clicked.connect(on_ocr_run)
         tabs.addTab(ocr, "OCR")
@@ -1835,7 +1903,7 @@ class AdvancedPanel(BasePanel):
         # Compare tab
         comp = ToolTab()
         comp.parent_panel = self  # type: ignore[attr-defined]
-        comp.layout.addWidget(
+        comp.content_layout.addWidget(
             _create_description_label(
                 "Compare two PDF documents and highlight visual differences."
             )
@@ -1850,13 +1918,13 @@ class AdvancedPanel(BasePanel):
         compare_zones.setSpacing(12)
         compare_zones.addWidget(dz1)
         compare_zones.addWidget(dz2)
-        comp.layout.addLayout(compare_zones)
+        comp.content_layout.addLayout(compare_zones)
 
         btn_c = QPushButton("Compare PDFs")
         btn_c.setObjectName("PrimaryButton")
         btn_c.setCursor(Qt.CursorShape.PointingHandCursor)
-        comp.layout.addLayout(_create_action_row(btn_c))
-        comp.layout.addStretch(1)
+        comp.content_layout.addLayout(_create_action_row(btn_c))
+        comp.content_layout.addStretch(1)
 
         def on_compare_success(_x: Any) -> None:
             comp.p1 = None  # type: ignore[attr-defined]
@@ -1892,7 +1960,7 @@ class AdvancedPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        comp.on_task_success = on_compare_success  # type: ignore[method-assign]
+        comp.success_callback = on_compare_success
         dz1.files_dropped.connect(on_compare_p1)
         dz2.files_dropped.connect(on_compare_p2)
         btn_c.clicked.connect(on_compare_run)
@@ -1901,7 +1969,7 @@ class AdvancedPanel(BasePanel):
         # Create Blank tab
         bk = ToolTab()
         bk.parent_panel = self  # type: ignore[attr-defined]
-        bk.layout.addWidget(
+        bk.content_layout.addWidget(
             _create_description_label("Create a new blank PDF document.")
         )
         pgs = QSpinBox()
@@ -1912,17 +1980,15 @@ class AdvancedPanel(BasePanel):
         pgs.setCursor(Qt.CursorShape.PointingHandCursor)
 
         pages_group = _create_field_group("Number of Pages:", pgs)
-        pages_group.setSizePolicy(
-            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
-        )
-        bk.layout.addWidget(pages_group)
+        pages_group.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        bk.content_layout.addWidget(pages_group)
         bk.pages_spin = pgs  # type: ignore[attr-defined]
 
         btn_b = QPushButton("Create Blank")
         btn_b.setObjectName("PrimaryButton")
         btn_b.setCursor(Qt.CursorShape.PointingHandCursor)
-        bk.layout.addLayout(_create_action_row(btn_b))
-        bk.layout.addStretch(1)
+        bk.content_layout.addLayout(_create_action_row(btn_b))
+        bk.content_layout.addStretch(1)
 
         def on_blank_success(_x: Any) -> None:
             self.show_toast(f"Created:\n{bk._task_context['out']}")
@@ -1941,7 +2007,7 @@ class AdvancedPanel(BasePanel):
                     gui_context={"out": out},
                 )
 
-        bk.on_task_success = on_blank_success  # type: ignore[method-assign]
+        bk.success_callback = on_blank_success
         btn_b.clicked.connect(on_blank_run)
         tabs.addTab(bk, "Create Blank")
 
@@ -1960,8 +2026,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("ManiPDF")
         self.resize(1100, 800)
-        logo_path = "docs/images/ManiPDF-logo.png"
-        if os.path.exists(logo_path):
+        logo_path = str(Path(__file__).with_name("logo.png"))
+        if Path(logo_path).is_file():
             self.setWindowIcon(QIcon(logo_path))
             QApplication.setWindowIcon(QIcon(logo_path))
 
@@ -1983,7 +2049,7 @@ class MainWindow(QMainWindow):
         logo_layout.setContentsMargins(20, 10, 20, 10)
         logo_layout.setSpacing(10)
         self.logo_label = QLabel()
-        if os.path.exists(logo_path):
+        if Path(logo_path).is_file():
             self.logo_label.setPixmap(self.get_rounded_pixmap(logo_path, 36))
         logo_layout.addWidget(self.logo_label)
         title_label = QLabel("ManiPDF")
@@ -2150,6 +2216,8 @@ def main() -> None:
     app.setStyle("Fusion")
     window = MainWindow()
     window.show()
+    if "--smoke-test" in sys.argv:
+        QTimer.singleShot(0, app.quit)
     sys.exit(app.exec())
 
 

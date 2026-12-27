@@ -202,3 +202,36 @@ def test_e2e_gui_create_blank_workflow(qapp: QApplication, tmp_path: Path) -> No
     assert out_pdf.exists()
     with fitz.open(out_pdf) as doc:
         assert len(doc) == 4
+
+
+def test_extract_changes_document_and_scrolls(
+    qapp: QApplication, sample_pdf: Path, tmp_path: Path
+) -> None:
+    large = tmp_path / "large.pdf"
+    with fitz.open() as doc:
+        for _ in range(100):
+            doc.new_page()
+        doc.save(large)
+    window = MainWindow()
+    tab = _get_tab(window, 0, "Extract")
+    assert isinstance(tab, SelectiveExtractTab)
+    tabs = window.content_stack.widget(0).findChild(QTabWidget)
+    tabs.setCurrentWidget(tab)
+    window.show()
+    qapp.processEvents()
+    tab.load_pdf([sample_pdf])
+    tab.load_pdf([large])
+    _wait_for_tab_idle(qapp, tab)
+    assert tab._page_count == 100
+    assert 0 < tab.viewer_layout.count() < 20
+    bar = tab.scroll_area.horizontalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    tab._refresh_preview()
+    _wait_for_tab_idle(qapp, tab)
+    assert tab._window[1] == 100
+    assert 0 < tab.viewer_layout.count() < 20
+    tab.load_pdf([sample_pdf])
+    _wait_for_tab_idle(qapp, tab)
+    assert tab._window == (0, 3)
+    window.close()
