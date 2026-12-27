@@ -9,7 +9,7 @@ uv run packaging/scripts/build_bundle.py
 
 The build replaces the generated ManiPDF output directory. Keep the directory together when copying it. On Windows and Linux, open `dist/ManiPDF/manipdf-gui` or run `dist/ManiPDF/manipdf --help` (append `.exe` on Windows). Both share `_internal`. On macOS the spec also creates `dist/ManiPDF.app` with both programs in `Contents/MacOS`. macOS and Linux require separate native validation.
 
-The root source launcher opens the GUI without arguments and routes arguments to Typer. The dedicated console entry point always runs Typer. The frozen `gui` command starts its sibling desktop executable. The build uses the packaged logo to generate platform icons.
+The root source launcher opens the GUI without arguments or with `--gui` and routes arguments to Typer. The dedicated console entry point always runs Typer. The frozen `gui` command starts its sibling desktop executable. The build generates platform icons from `assets/images/ManiPDF_Logo.png`. The wheel and frozen GUI carry the same image. The packaging dependency group is included in the default development environment. Use `uv sync --locked --no-dev --group packaging` for a build-only environment.
 
 ## Build options
 

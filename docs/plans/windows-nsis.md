@@ -3,96 +3,35 @@ Windows NSIS Packaging Plan
 
 Overview
 --------
-This document explains how to build ManiPDF on Windows using PyInstaller and then package it into an NSIS installer. The installer will include both the GUI executable and the CLI script, create Start Menu and Desktop shortcuts, and install the CLI into a folder added to the user's PATH (optionally via a small wrapper exe).
+This document explains how to build ManiPDF on Windows using PyInstaller and then package it into an NSIS installer. The installer will include both the GUI executable and the CLI executable, create Start Menu and Desktop shortcuts, and install the CLI into a folder added to the user's PATH (optionally via a small wrapper exe).
 
 File layout produced by PyInstaller (`--onedir`):
 
+```text
 dist/ManiPDF/
-  ManiPDF.exe               # GUI executable created by PyInstaller
-  manipdf.exe               # CLI wrapper (console) or manipdf console script
-  python39.dll              # Python runtime (example)
-  all required PySide6 libs
-  PySide6/Qt/plugins/...
+  manipdf-gui.exe
+  manipdf.exe
+  _internal/
+```
 
 NSIS installer goals
 - Install files to %LOCALAPPDATA%\Programs\ManiPDF\
-- Install a CLI wrapper to %LOCALAPPDATA%\Programs\ManiPDF\bin\manipdf.exe and add that `bin` to PATH for the current user (or create a shim in %USERPROFILE%\AppData\Local\Microsoft\WindowsApps)
+- Add the installation directory to the user PATH. Keep both programs alongside their shared runtime.
 - Create Start Menu shortcuts and optional Desktop shortcut
 - Add an uninstaller entry in Windows Control Panel
 - Create a single .exe installer: ManiPDF-<version>-win-x64-setup.exe
 
 Tools required (CI & local):
 - Python 3.12
-- pip install pyinstaller
+- uv with the locked packaging group
 - NSIS (makensis)
 
-Suggested NSIS script (example snippet)
----------------------------------------
-Create `build/installer.nsi` in your repo or generate it in CI. Replace ${VERSION} and paths accordingly.
-
-;-------------- installer.nsi ----------------
-!define APP_NAME "ManiPDF"
-!define APP_EXE "ManiPDF.exe"
-!define VERSION "${VERSION}"
-!define INSTALL_DIR "$LOCALAPPDATA\Programs\${APP_NAME}"
-!define BIN_DIR "${INSTALL_DIR}\bin"
-
-OutFile "${APP_NAME}-${VERSION}-win-x64-setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
-RequestExecutionLevel user
-
-Section "Install"
-  SetOutPath "$INSTDIR"
-  File /r "dist\ManiPDF\*"
-  ; create bin
-  CreateDirectory "$INSTDIR\bin"
-  ; copy/rename CLI console exe
-  File "dist\ManiPDF\manipdf.exe"
-  ; write uninstall
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
-  ; create Start Menu shortcuts
-  CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
-  ; optional Desktop shortcut
-  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
-  ; add CLI to user PATH (append to HKCU environment)
-  ReadRegStr $R0 HKCU "Environment" "Path"
-  StrCmp $R0 "" +2
-  StrCpy $R0 "$R0;${BIN_DIR}"
-  WriteRegStr HKCU "Environment" "Path" "$R0"
-SectionEnd
-
-Section "Uninstall"
-  Delete "$INSTDIR\${APP_EXE}"
-  RMDir /r "$INSTDIR"
-  Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
-  RMDir "$SMPROGRAMS\${APP_NAME}"
-  ; Note: PATH cleanup can be complex—consider leaving PATH unchanged or removing only the exact bin path you added.
-SectionEnd
-
-;-------------------------------------------------
-
-CI job snippet
---------------
-This is the core build step inside the `build-windows` job in GitHub Actions:
-
-- name: Install NSIS
-  uses: actions-rs/nsistool@v2   # or use choco to install NSIS
-
-- name: Build with PyInstaller
-  run: |
-    python -m pip install --upgrade pip
-    pip install . pyinstaller
-    echo "from manipdf.gui.main import main\nif __name__ == '__main__': main()" > run_gui.py
-    pyinstaller --noconfirm --clean --name ManiPDF --onedir --windowed --icon=assets/icon.ico run_gui.py
-
-- name: Create NSIS installer
-  run: |
-    mkdir -p installer_build
-    cp -r dist/ManiPDF/* installer_build/
-    cp build/installer.nsi installer_build/installer.nsi
-    sed -i "s/\${VERSION}/$GITHUB_REF_NAME/g" installer_build/installer.nsi
-    makensis installer_build/installer.nsi
+Planned installer integration
+-----------------------------
+1. Run `uv sync --locked` and `uv run packaging/scripts/build_bundle.py` on Windows. Verify both launchers before packaging.
+2. Use the generated `build/manipdf.ico` for the NSIS installer and uninstaller. Both Windows executables already embed this icon, derived from `assets/images/ManiPDF_Logo.png`.
+3. Install the complete `dist/ManiPDF` tree. Point desktop and Start Menu shortcuts at `manipdf-gui.exe`. Use the application ID `CodingWithMK.ManiPDF.Desktop` for shortcut grouping.
+4. Register one uninstaller. On removal, clean up only the PATH entry, shortcuts and files created by the installer.
 
 Testing locally
 --------------

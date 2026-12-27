@@ -137,7 +137,7 @@ manipdf/
 
 ### Phase 3: Unified Dual-Entrypoint (GUI + CLI) & PyInstaller Multi-Executable Spec
 * **Goal:** Produce a single installation directory delivering both the desktop GUI app and the fast `manipdf` CLI binary without duplicating Python or Qt libraries.
-* **Implementation:** [Build and verify both programs](pyinstaller-spec.md). The executable names differ by more than capitalization to support case-insensitive file systems. Native installers remain in Phase 4.
+* **Implementation:** [Build and verify both programs](pyinstaller-spec.md). The executable names differ by more than capitalization to support case-insensitive file systems. Native installers remain in Phase 4. The installed console and GUI launchers use the same startup functions as the frozen programs. The Windows CI workflow runs the source suite and tests both executables after building.
 * **Deliverables:**
   * Update `main.py` and add a dedicated CLI entry point `src/manipdf/cli/entrypoint.py`: launching with no arguments starts the GUI; the CLI executable invokes Typer directly with full `stdout`/`stderr`/exit-code support.
   * Create `packaging/manipdf.spec` using PyInstaller `MERGE`:
