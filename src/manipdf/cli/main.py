@@ -577,9 +577,9 @@ def gui() -> None:
         exe = Path(sys.executable)
         raise typer.Exit(subprocess.call([exe.with_name("manipdf-gui" + exe.suffix)]))
 
-    from manipdf.gui.main import main
+    from manipdf.gui.entrypoint import launch
 
-    main()
+    launch()
 
 
 if __name__ == "__main__":
