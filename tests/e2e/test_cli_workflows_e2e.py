@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fitz
+from pypdf import PdfReader
 
 
 def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -20,29 +20,29 @@ def test_e2e_organization_pipeline(rust_pdf: Path, tmp_path: Path) -> None:
     extracted = tmp_path / "step1_extracted.pdf"
     res = _run_cli("extract", str(rust_pdf), "-p", "1-5", "-o", str(extracted))
     assert res.returncode == 0, res.stderr
-    with fitz.open(extracted) as doc:
-        assert len(doc) == 5
+    with PdfReader(extracted) as doc:
+        assert len(doc.pages) == 5
 
     rotated = tmp_path / "step2_rotated.pdf"
     res = _run_cli("rotate", str(extracted), "-p", "0:90,4:180", "-o", str(rotated))
     assert res.returncode == 0, res.stderr
-    with fitz.open(rotated) as doc:
-        assert doc[0].rotation == 90
-        assert doc[4].rotation == 180
+    with PdfReader(rotated) as doc:
+        assert doc.pages[0].rotation == 90
+        assert doc.pages[4].rotation == 180
 
     deleted = tmp_path / "step3_deleted.pdf"
     res = _run_cli("delete", str(rotated), "-p", "3", "-o", str(deleted))
     assert res.returncode == 0, res.stderr
-    with fitz.open(deleted) as doc:
-        assert len(doc) == 4
+    with PdfReader(deleted) as doc:
+        assert len(doc.pages) == 4
 
     sorted_pdf = tmp_path / "step4_sorted.pdf"
     res = _run_cli("sort", str(deleted), "-r", "4,3,2,1", "-o", str(sorted_pdf))
     assert res.returncode == 0, res.stderr
-    with fitz.open(sorted_pdf) as doc:
-        assert len(doc) == 4
-        assert doc[0].rotation == 180
-        assert doc[3].rotation == 90
+    with PdfReader(sorted_pdf) as doc:
+        assert len(doc.pages) == 4
+        assert doc.pages[0].rotation == 180
+        assert doc.pages[3].rotation == 90
 
     split_dir = tmp_path / "step5_split"
     res = _run_cli("split", str(sorted_pdf), "-d", str(split_dir))
@@ -58,15 +58,13 @@ def test_e2e_organization_pipeline(rust_pdf: Path, tmp_path: Path) -> None:
         str(merged),
     )
     assert res.returncode == 0, res.stderr
-    with fitz.open(merged) as doc:
-        assert len(doc) == 4
-        assert doc[0].rotation == 180
-        assert doc[3].rotation == 90
+    with PdfReader(merged) as doc:
+        assert len(doc.pages) == 4
+        assert doc.pages[0].rotation == 180
+        assert doc.pages[3].rotation == 90
 
 
-def test_e2e_security_and_modification_pipeline(
-    rust_pdf: Path, tmp_path: Path
-) -> None:
+def test_e2e_security_and_modification_pipeline(rust_pdf: Path, tmp_path: Path) -> None:
     """E2E: extract -> edit-text -> redact -> watermark -> number -> compress
     -> encrypt -> decrypt."""
     subset = tmp_path / "subset.pdf"
@@ -109,8 +107,8 @@ def test_e2e_security_and_modification_pipeline(
         "encrypt", str(compressed), "--password", "e2ePass!", "-o", str(encrypted)
     )
     assert res.returncode == 0, res.stderr
-    with fitz.open(encrypted) as doc:
-        assert doc.needs_pass
+    with PdfReader(encrypted) as doc:
+        assert doc.is_encrypted
 
     # Wrong password must fail
     bad_decrypt = tmp_path / "bad_decrypt.pdf"
@@ -126,15 +124,15 @@ def test_e2e_security_and_modification_pipeline(
     )
     assert res.returncode == 0, res.stderr
 
-    with fitz.open(decrypted) as doc:
-        assert not doc.needs_pass
-        assert len(doc) == 3
-        first_page_text = doc[0].get_text()
+    with PdfReader(decrypted) as doc:
+        assert not doc.is_encrypted
+        assert len(doc.pages) == 3
+        first_page_text = doc.pages[0].extract_text()
         assert "E2E VERIFIED" in first_page_text
         assert "Page 1 of 3" in first_page_text
         assert "ManiPDF" in first_page_text
-        assert not doc[0].search_for("Obsidian")
-        assert not doc[0].search_for("Rust")
+        assert "Obsidian" not in doc.pages[0].extract_text()
+        assert "Rust" not in doc.pages[0].extract_text()
 
 
 def test_e2e_conversions_nup_overlay_and_compare(
@@ -153,14 +151,14 @@ def test_e2e_conversions_nup_overlay_and_compare(
     rebuilt = tmp_path / "rebuilt_from_imgs.pdf"
     res = _run_cli("to-pdf", str(img_dir), "-o", str(rebuilt))
     assert res.returncode == 0, res.stderr
-    with fitz.open(rebuilt) as doc:
-        assert len(doc) == 2
+    with PdfReader(rebuilt) as doc:
+        assert len(doc.pages) == 2
 
     nup_out = tmp_path / "nup_1x2.pdf"
     res = _run_cli("nup", str(rebuilt), "-r", "1", "-c", "2", "-o", str(nup_out))
     assert res.returncode == 0, res.stderr
-    with fitz.open(nup_out) as doc:
-        assert len(doc) == 1
+    with PdfReader(nup_out) as doc:
+        assert len(doc.pages) == 1
 
     blank_stamp = tmp_path / "blank_stamp.pdf"
     res = _run_cli("blank", "-p", "1", "-o", str(blank_stamp))
@@ -179,9 +177,9 @@ def test_e2e_conversions_nup_overlay_and_compare(
     compared = tmp_path / "compared.pdf"
     res = _run_cli("compare", str(two_pages), str(overlaid), "-o", str(compared))
     assert res.returncode == 0, res.stderr
-    with fitz.open(compared) as doc:
-        assert len(doc) == 2
-        assert "OVERLAY E2E" in doc[0].get_text()
+    with PdfReader(compared) as doc:
+        assert len(doc.pages) == 2
+        assert "OVERLAY E2E" in doc.pages[0].extract_text()
 
 
 def test_e2e_extract_separate_pages(rust_pdf: Path, tmp_path: Path) -> None:
@@ -202,5 +200,5 @@ def test_e2e_extract_separate_pages(rust_pdf: Path, tmp_path: Path) -> None:
     assert generated[0].name == f"{rust_pdf.stem}_p001.pdf"
     assert generated[1].name == f"{rust_pdf.stem}_p003.pdf"
     for pdf_path in generated:
-        with fitz.open(pdf_path) as doc:
-            assert len(doc) == 1
+        with PdfReader(pdf_path) as doc:
+            assert len(doc.pages) == 1

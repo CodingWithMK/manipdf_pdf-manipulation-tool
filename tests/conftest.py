@@ -5,9 +5,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import fitz
 import pytest
 from PySide6.QtWidgets import QApplication
+from reportlab.pdfgen.canvas import Canvas
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,12 +26,11 @@ def qapp() -> QApplication:
 def sample_pdf(tmp_path: Path) -> Path:
     """Create a 3-page sample PDF."""
     path = tmp_path / "sample.pdf"
-    doc = fitz.open()
+    doc = Canvas(str(path))
     for i in range(3):
-        page = doc.new_page()
-        page.insert_text((50, 50), f"Page {i + 1}")
-    doc.save(path)
-    doc.close()
+        doc.drawString(50, 842 - 50, f"Page {i + 1}")
+        doc.showPage()
+    doc.save()
     return path
 
 
@@ -39,11 +38,9 @@ def sample_pdf(tmp_path: Path) -> Path:
 def another_pdf(tmp_path: Path) -> Path:
     """Create another 1-page sample PDF."""
     path = tmp_path / "another.pdf"
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((50, 50), "Another Page")
-    doc.save(path)
-    doc.close()
+    doc = Canvas(str(path))
+    doc.drawString(50, 842 - 50, "Another Page")
+    doc.save()
     return path
 
 
@@ -55,12 +52,11 @@ def rust_pdf(tmp_path: Path) -> Path:
         return candidate
 
     fallback = tmp_path / "rust-for-beginners.pdf"
-    doc = fitz.open()
+    doc = Canvas(str(fallback))
     for i in range(6):
-        page = doc.new_page()
         header = "Rust for Beginners - Made with Obsidian" if i == 0 else f"Chapter {i}"
-        page.insert_text((50, 72), header)
-        page.insert_text((50, 110), f"Sample Rust content for page {i + 1}.")
-    doc.save(fallback)
-    doc.close()
+        doc.drawString(50, 842 - 72, header)
+        doc.drawString(50, 842 - 110, f"Sample Rust content for page {i + 1}.")
+        doc.showPage()
+    doc.save()
     return fallback

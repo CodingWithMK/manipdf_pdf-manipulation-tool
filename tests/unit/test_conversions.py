@@ -6,9 +6,10 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz
 import pytest
 from PIL import Image
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 
 from manipdf.core.conversions import (
     extract_images_from_pdf,
@@ -27,8 +28,8 @@ def test_images_to_pdf(tmp_path: Path) -> None:
     output = tmp_path / "images.pdf"
     images_to_pdf([img1, img2], output)
     assert output.exists()
-    with fitz.open(output) as doc:
-        assert len(doc) == 2
+    with PdfReader(output) as doc:
+        assert len(doc.pages) == 2
 
 
 def test_pdf_to_images_respects_dpi(sample_pdf: Path, tmp_path: Path) -> None:
@@ -58,11 +59,9 @@ def test_extract_images_from_pdf_present_and_absent(
     img_path = tmp_path / "source.png"
     Image.new("RGB", (50, 50), color="green").save(img_path)
 
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_image(page.rect, filename=str(img_path))
-    doc.save(pdf_path)
-    doc.close()
+    doc = Canvas(str(pdf_path))
+    doc.drawImage(str(img_path), 0, 0)
+    doc.save()
 
     output_dir = tmp_path / "extracted"
     extracted = extract_images_from_pdf(pdf_path, output_dir)

@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz
 from PIL import Image
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 from typer.testing import CliRunner
 
 from manipdf.cli.main import app
@@ -26,8 +27,8 @@ def test_cli_merge_and_missing_input(
     )
     assert result.exit_code == 0
     assert output.exists()
-    with fitz.open(output) as doc:
-        assert len(doc) == 4
+    with PdfReader(output) as doc:
+        assert len(doc.pages) == 4
 
     missing = runner.invoke(
         app, ["merge", str(tmp_path / "nope.pdf"), "--output", str(output)]
@@ -49,16 +50,14 @@ def test_cli_split_and_missing_input(sample_pdf: Path, tmp_path: Path) -> None:
     assert missing.exit_code == 1
 
 
-def test_cli_delete_success_empty_and_invalid(
-    sample_pdf: Path, tmp_path: Path
-) -> None:
+def test_cli_delete_success_empty_and_invalid(sample_pdf: Path, tmp_path: Path) -> None:
     output = tmp_path / "cli_deleted.pdf"
     result = runner.invoke(
         app, ["delete", str(sample_pdf), "--pages", "1", "--output", str(output)]
     )
     assert result.exit_code == 0
-    with fitz.open(output) as doc:
-        assert len(doc) == 2
+    with PdfReader(output) as doc:
+        assert len(doc.pages) == 2
 
     empty = runner.invoke(
         app, ["delete", str(sample_pdf), "--pages", "   ", "-o", str(output)]
@@ -84,10 +83,10 @@ def test_cli_rotate_and_missing_input(sample_pdf: Path, tmp_path: Path) -> None:
         ["rotate", str(sample_pdf), "--pages", "0:90,2:180", "--output", str(output)],
     )
     assert result.exit_code == 0
-    with fitz.open(output) as doc:
-        assert doc[0].rotation == 90
-        assert doc[1].rotation == 0
-        assert doc[2].rotation == 180
+    with PdfReader(output) as doc:
+        assert doc.pages[0].rotation == 90
+        assert doc.pages[1].rotation == 0
+        assert doc.pages[2].rotation == 180
 
     missing = runner.invoke(
         app, ["rotate", str(tmp_path / "nope.pdf"), "-p", "0:90", "-o", str(output)]
@@ -103,8 +102,8 @@ def test_cli_extract_combined_separate_and_validation(
         app, ["extract", str(sample_pdf), "-p", "1,3", "-o", str(combined)]
     )
     assert res_combined.exit_code == 0
-    with fitz.open(combined) as doc:
-        assert len(doc) == 2
+    with PdfReader(combined) as doc:
+        assert len(doc.pages) == 2
 
     sep_dir = tmp_path / "extracted_sep"
     res_sep = runner.invoke(
@@ -148,9 +147,9 @@ def test_cli_sort_and_missing_input(sample_pdf: Path, tmp_path: Path) -> None:
         app, ["sort", str(sample_pdf), "--order", "3,2,1", "--output", str(output)]
     )
     assert result.exit_code == 0
-    with fitz.open(output) as doc:
-        assert doc[0].get_text().strip() == "Page 3"
-        assert doc[2].get_text().strip() == "Page 1"
+    with PdfReader(output) as doc:
+        assert doc.pages[0].extract_text().strip() == "Page 3"
+        assert doc.pages[2].extract_text().strip() == "Page 1"
 
     empty = runner.invoke(
         app, ["sort", str(sample_pdf), "--order", "  ", "-o", str(output)]
@@ -171,12 +170,10 @@ def test_cli_nup_and_missing_input(sample_pdf: Path, tmp_path: Path) -> None:
         ["nup", str(sample_pdf), "--rows", "1", "--cols", "2", "--output", str(output)],
     )
     assert result.exit_code == 0
-    with fitz.open(output) as doc:
-        assert len(doc) == 2
+    with PdfReader(output) as doc:
+        assert len(doc.pages) == 2
 
-    missing = runner.invoke(
-        app, ["nup", str(tmp_path / "nope.pdf"), "-o", str(output)]
-    )
+    missing = runner.invoke(app, ["nup", str(tmp_path / "nope.pdf"), "-o", str(output)])
     assert missing.exit_code == 1
 
 
@@ -188,9 +185,9 @@ def test_cli_overlay_and_missing_inputs(
         app, ["overlay", str(sample_pdf), str(another_pdf), "--output", str(output)]
     )
     assert result.exit_code == 0
-    with fitz.open(output) as doc:
-        assert len(doc) == 3
-        assert "Another Page" in doc[0].get_text()
+    with PdfReader(output) as doc:
+        assert len(doc.pages) == 3
+        assert "Another Page" in doc.pages[0].extract_text()
 
     missing_base = runner.invoke(
         app,
@@ -247,8 +244,8 @@ def test_cli_redact_and_watermark(sample_pdf: Path, tmp_path: Path) -> None:
         app, ["redact", str(sample_pdf), "--text", "Page 2", "--output", str(redacted)]
     )
     assert res_red.exit_code == 0
-    with fitz.open(redacted) as doc:
-        assert not doc[1].search_for("Page 2")
+    with PdfReader(redacted) as doc:
+        assert "Page 2" not in doc.pages[1].extract_text()
 
     watermarked = tmp_path / "cli_watermarked.pdf"
     res_wm = runner.invoke(
@@ -263,8 +260,8 @@ def test_cli_redact_and_watermark(sample_pdf: Path, tmp_path: Path) -> None:
         ],
     )
     assert res_wm.exit_code == 0
-    with fitz.open(watermarked) as doc:
-        assert "SECRET" in doc[0].get_text()
+    with PdfReader(watermarked) as doc:
+        assert "SECRET" in doc.pages[0].extract_text()
 
 
 # --- Modification CLI Commands ---
@@ -274,8 +271,8 @@ def test_cli_number_edit_text_and_compress(sample_pdf: Path, tmp_path: Path) -> 
     numbered = tmp_path / "cli_numbered.pdf"
     res_num = runner.invoke(app, ["number", str(sample_pdf), "-o", str(numbered)])
     assert res_num.exit_code == 0
-    with fitz.open(numbered) as doc:
-        assert "Page 1 of 3" in doc[0].get_text()
+    with PdfReader(numbered) as doc:
+        assert "Page 1 of 3" in doc.pages[0].extract_text()
 
     edited = tmp_path / "cli_edited.pdf"
     res_edit = runner.invoke(
@@ -292,8 +289,8 @@ def test_cli_number_edit_text_and_compress(sample_pdf: Path, tmp_path: Path) -> 
         ],
     )
     assert res_edit.exit_code == 0
-    with fitz.open(edited) as doc:
-        assert "Leaf" in doc[0].get_text()
+    with PdfReader(edited) as doc:
+        assert "Leaf" in doc.pages[0].extract_text()
 
     compressed = tmp_path / "cli_compressed.pdf"
     res_comp = runner.invoke(app, ["compress", str(sample_pdf), "-o", str(compressed)])
@@ -315,16 +312,16 @@ def test_cli_to_pdf_files_directory_empty_and_office(tmp_path: Path) -> None:
     out_dir_pdf = tmp_path / "cli_dir.pdf"
     res_dir = runner.invoke(app, ["to-pdf", str(img_dir), "-o", str(out_dir_pdf)])
     assert res_dir.exit_code == 0
-    with fitz.open(out_dir_pdf) as doc:
-        assert len(doc) == 2
+    with PdfReader(out_dir_pdf) as doc:
+        assert len(doc.pages) == 2
 
     out_files_pdf = tmp_path / "cli_files.pdf"
     res_files = runner.invoke(
         app, ["to-pdf", str(img1), str(img2), "-o", str(out_files_pdf)]
     )
     assert res_files.exit_code == 0
-    with fitz.open(out_files_pdf) as doc:
-        assert len(doc) == 2
+    with PdfReader(out_files_pdf) as doc:
+        assert len(doc.pages) == 2
 
     empty_dir = tmp_path / "empty_imgs"
     empty_dir.mkdir()
@@ -359,11 +356,9 @@ def test_cli_from_pdf_render_and_extract(sample_pdf: Path, tmp_path: Path) -> No
     img_path = tmp_path / "embed.png"
     Image.new("RGB", (40, 40), color="purple").save(img_path)
     pdf_with_img = tmp_path / "has_img.pdf"
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_image(page.rect, filename=str(img_path))
-    doc.save(pdf_with_img)
-    doc.close()
+    doc = Canvas(str(pdf_with_img))
+    doc.drawImage(str(img_path), 0, 0)
+    doc.save()
 
     extract_dir = tmp_path / "extracted_imgs"
     res_ext = runner.invoke(
@@ -383,16 +378,16 @@ def test_cli_blank_compare_ocr_and_gui(
     blank_out = tmp_path / "blank.pdf"
     res_blank = runner.invoke(app, ["blank", "--pages", "4", "-o", str(blank_out)])
     assert res_blank.exit_code == 0
-    with fitz.open(blank_out) as doc:
-        assert len(doc) == 4
+    with PdfReader(blank_out) as doc:
+        assert len(doc.pages) == 4
 
     comp_out = tmp_path / "compared.pdf"
     res_comp = runner.invoke(
         app, ["compare", str(sample_pdf), str(another_pdf), "-o", str(comp_out)]
     )
     assert res_comp.exit_code == 0
-    with fitz.open(comp_out) as doc:
-        assert len(doc) == 1
+    with PdfReader(comp_out) as doc:
+        assert len(doc.pages) == 1
 
     ocr_out = tmp_path / "ocr.pdf"
     with patch("manipdf.cli.main.advanced.ocr_pdf") as mock_ocr:

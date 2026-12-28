@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz
+from pypdf import PdfReader
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication, QPushButton, QSpinBox, QTabWidget
 
@@ -66,8 +66,8 @@ def test_e2e_gui_merge_workflow(
 
     assert out_pdf.exists()
     assert merge_tab.file_list.count() == 0
-    with fitz.open(out_pdf) as doc:
-        assert len(doc) == 4
+    with PdfReader(out_pdf) as doc:
+        assert len(doc.pages) == 4
 
 
 def test_e2e_gui_split_workflow(
@@ -113,9 +113,9 @@ def test_e2e_gui_delete_and_rotate_workflows(
         del_tab.action_btn.click()
         _wait_for_tab_idle(qapp, del_tab)
 
-    with fitz.open(deleted_pdf) as doc:
-        assert len(doc) == 2
-        assert [p.get_text().strip() for p in doc] == ["Page 1", "Page 3"]
+    with PdfReader(deleted_pdf) as doc:
+        assert len(doc.pages) == 2
+        assert [p.extract_text().strip() for p in doc.pages] == ["Page 1", "Page 3"]
 
     # Rotate page 1 by 180 degrees
     rot_tab = _get_tab(window, 0, "Rotate")
@@ -134,9 +134,9 @@ def test_e2e_gui_delete_and_rotate_workflows(
         rot_tab.action_btn.click()
         _wait_for_tab_idle(qapp, rot_tab)
 
-    with fitz.open(rotated_pdf) as doc:
-        assert doc[0].rotation == 180
-        assert doc[1].rotation == 0
+    with PdfReader(rotated_pdf) as doc:
+        assert doc.pages[0].rotation == 180
+        assert doc.pages[1].rotation == 0
 
 
 def test_e2e_gui_selective_extract_combined_and_separate(
@@ -162,8 +162,8 @@ def test_e2e_gui_selective_extract_combined_and_separate(
         ):
             extract_tab.action_btn.click()
             _wait_for_tab_idle(qapp, extract_tab)
-        with fitz.open(combined_pdf) as doc:
-            assert [p.get_text().strip() for p in doc] == ["Page 1", "Page 3"]
+        with PdfReader(combined_pdf) as doc:
+            assert [p.extract_text().strip() for p in doc.pages] == ["Page 1", "Page 3"]
 
         # Separate-file extraction
         sep_dir = tmp_path / "gui_extract_sep"
@@ -200,18 +200,17 @@ def test_e2e_gui_create_blank_workflow(qapp: QApplication, tmp_path: Path) -> No
         _wait_for_tab_idle(qapp, blank_tab)
 
     assert out_pdf.exists()
-    with fitz.open(out_pdf) as doc:
-        assert len(doc) == 4
+    with PdfReader(out_pdf) as doc:
+        assert len(doc.pages) == 4
 
 
 def test_extract_changes_document_and_scrolls(
     qapp: QApplication, sample_pdf: Path, tmp_path: Path
 ) -> None:
     large = tmp_path / "large.pdf"
-    with fitz.open() as doc:
-        for _ in range(100):
-            doc.new_page()
-        doc.save(large)
+    from manipdf.core.advanced import create_blank_pdf
+
+    create_blank_pdf(large, 100)
     window = MainWindow()
     tab = _get_tab(window, 0, "Extract")
     assert isinstance(tab, SelectiveExtractTab)
