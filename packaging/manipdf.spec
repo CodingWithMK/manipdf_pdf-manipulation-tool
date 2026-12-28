@@ -1,29 +1,42 @@
 from pathlib import Path
-from importlib.util import find_spec
+from importlib.metadata import distribution
 import sys
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_dynamic_libs
 
 root = Path(SPECPATH).parent
 src = root / "src"
 vendor = root / "vendor"
 datas = [(str(vendor), "vendor")] if vendor.is_dir() else []
 datas.append((str(root / "assets/images/ManiPDF_Logo.png"), "manipdf/gui"))
-binaries, hidden = [], []
-for package in ("rapidocr", "onnxruntime"):
-    if find_spec(package):
-        data, libs, imports = collect_all(package)
-        datas.extend(data)
-        binaries.extend(libs)
-        hidden.extend(imports)
+binaries = collect_dynamic_libs("pypdfium2_raw")
+hidden = ["pypdf._crypt_providers._cryptography"]
+datas.extend([(str(root / name), ".") for name in ("LICENSE","THIRD_PARTY_NOTICES.md")])
+datas.append((str(root / "licenses"), "licenses"))
+for name in ("pypdfium2", "pypdf", "reportlab", "Pillow", "cryptography", "PySide6-Essentials",
+             "shiboken6", "typer", "pytesseract", "rich", "markdown-it-py", "mdurl", "pygments",
+             "click", "cffi", "pycparser", "typing_extensions", "packaging", "shellingham", "annotated-doc", "charset-normalizer", "pyinstaller"):
+    dist = distribution(name)
+    for entry in dist.files or ():
+        if ".." in entry.parts: continue
+        if "licenses" in entry.parts or entry.name.lower().startswith(("license", "copying", "bitstream")):
+            datas.append((str(dist.locate_file(entry)), str(Path("licenses",name,entry.parent))))
+python_license = Path(sys.base_prefix) / "LICENSE.txt"
+if python_license.exists():
+    datas.append((str(python_license), "licenses/python"))
 
 
 def analyze(kind, exclude):
-    return Analysis(
+    analysis = Analysis(
         [str(src / "manipdf" / kind / "entrypoint.py")],
         pathex=[str(src)], datas=list(datas), binaries=list(binaries),
-        hiddenimports=list(hidden), excludes=["tkinter", "pytest", *exclude],
+        hiddenimports=list(hidden), excludes=["tkinter", "pytest", "PyQt5", "PyQt6", "fitz", "pymupdf", "PySide6.QtPdf", *exclude],
     )
+    # Qt platform hooks collect unused input contexts and PDF image handlers.
+    for files in (analysis.binaries, analysis.datas):
+        files[:] = [item for item in files if not any(token in item[0].lower()
+                    for token in ("virtualkeyboard", "qtvkb", "qt6pdf", "qpdf.", "qpdf/"))]
+    return analysis
 
 
 cli = analyze("cli", ["PySide6", "shiboken6", "manipdf.gui"])

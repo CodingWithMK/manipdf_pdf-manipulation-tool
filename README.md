@@ -63,7 +63,7 @@ ManiPDF checks bundled tools before system installations. For a source installat
 
 Launch `manipdf-gui` or run `manipdf gui`. To extract a chapter, open **Extract**, drop a PDF onto the file area, and scroll through its previews. Enter a range such as `2-5, 8` and choose **Extract Selected Pages**. Enable the separate pages option to save one file per page instead of a single PDF.
 
-Use a new output name to keep the original. Check the resulting document before sharing it, especially after OCR, text replacement, or redaction. Text search cannot locate words stored only as pixels in a scan.
+Use a new output name to keep the original. Check the resulting document before sharing it, especially after OCR, text replacement, or redaction. Editing and redaction rebuild matching pages as 300 dpi images with an approximate search layer. Links, annotations, forms, fonts and accessibility information can be lost. This is not a document sanitizer. Text search cannot locate words stored only as pixels in a scan.
 
 ## Command line
 
@@ -151,4 +151,4 @@ For headless tests set `QT_QPA_PLATFORM=offscreen`. On Windows set `PYTHONUTF8=1
 
 ## Licensing
 
-This checkout has no top-level project license. Confirm distribution rights and review the licenses and notices for bundled dependencies before publishing a release. See the [release checklist](docs/plans/checklist.md).
+Original ManiPDF code is available under the [MIT license](LICENSE). PDF operations use pypdf, PDFium through pypdfium2, and ReportLab. The shared installer includes dynamically loaded Qt and PySide6 libraries under separate terms. Review [third-party notices and release obligations](THIRD_PARTY_NOTICES.md) before redistribution. See the [release checklist](docs/plans/checklist.md).

@@ -5,7 +5,9 @@ Pre-release
 -----------
 - [ ] Confirm version number in pyproject.toml and src/manipdf/core/version.py
 - [ ] Update docs/CHANGELOG.md with release notes for the new tag
-- [ ] Add LICENSE file (if missing)
+- [x] Add MIT license for original code
+- [ ] Confirm contributor and artwork rights before release.
+- [ ] Publish matching LGPL source archives and test library replacement on each target.
 - [x] Generate platform icons from `assets/images/ManiPDF_Logo.png` during the build.
 - [x] Register the desktop and console launchers in `pyproject.toml`.
 - [x] Document optional dependencies and platform readiness in the README.
