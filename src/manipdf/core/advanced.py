@@ -1,10 +1,13 @@
 import io
+from contextlib import closing
 from pathlib import Path
 
-import fitz
 import pytesseract
-from PIL import Image
+from pypdf import PdfWriter
+from reportlab.lib import pagesizes
 
+from manipdf.core.organization import _overlay
+from manipdf.core.render import document, render_image
 from manipdf.core.runtime import configure_ocr_runtime
 
 
@@ -37,62 +40,38 @@ def ocr_pdf(input_path: Path, output_path: Path, language: str = "eng") -> None:
     if tessdata_dir is not None:
         _validate_tessdata_languages(language, tessdata_dir)
 
-    with fitz.open(input_path) as doc, fitz.open() as ocr_doc:
-        for page in doc:
-            # 1. Render page to image
-            pix = page.get_pixmap(dpi=300)
-            img = Image.open(io.BytesIO(pix.tobytes()))
+    result = PdfWriter()
+    with document(input_path) as doc:
+        for i in range(len(doc)):
+            with closing(doc[i]) as page, render_image(page, 300 / 72) as img:
+                try:
+                    pdf_page_bytes = pytesseract.image_to_pdf_or_hocr(
+                        img, extension="pdf", lang=language
+                    )
+                except pytesseract.TesseractNotFoundError as e:
+                    raise RuntimeError(
+                        "Tesseract OCR executable could not be launched. "
+                        "Verify the bundled vendor/ directory or system PATH."
+                    ) from e
+                except pytesseract.TesseractError as e:
+                    raise RuntimeError(
+                        f"Tesseract OCR failed for language '{language}': {e.message}"
+                    ) from e
 
-            # 2. Get OCR as PDF bytes for this page
-            # pytesseract.image_to_pdf_or_hocr returns PDF bytes if extension is 'pdf'
-            try:
-                pdf_page_bytes = pytesseract.image_to_pdf_or_hocr(
-                    img, extension="pdf", lang=language
-                )
-            except pytesseract.TesseractNotFoundError as e:
-                raise RuntimeError(
-                    "Tesseract OCR executable could not be launched. "
-                    "Verify the bundled vendor/ directory or system PATH."
-                ) from e
-            except pytesseract.TesseractError as e:
-                raise RuntimeError(
-                    f"Tesseract OCR failed for language '{language}': {e.message}"
-                ) from e
-
-            # 3. Insert into the new doc
-            with fitz.open("pdf", pdf_page_bytes) as page_pdf:
-                ocr_doc.insert_pdf(page_pdf)
-
-        ocr_doc.save(output_path)
+            result.append(io.BytesIO(pdf_page_bytes))
+    result.write(output_path)
 
 
 def create_blank_pdf(output_path: Path, pages: int = 1, size: str = "a4") -> None:
-    """Create a blank PDF with specified number of pages and size."""
-    doc = fitz.open()
-    paper = fitz.paper_size(size)
+    dimensions = getattr(pagesizes, size.upper(), None)
+    if pages < 1 or not isinstance(dimensions, tuple):
+        raise ValueError("Choose a valid paper size and a positive page count.")
+    writer = PdfWriter()
     for _ in range(pages):
-        doc.new_page(width=paper[0], height=paper[1])
-    doc.save(output_path)
-    doc.close()
+        writer.add_blank_page(*dimensions)
+    writer.write(output_path)
 
 
 def compare_pdfs(path1: Path, path2: Path, output_path: Path) -> None:
-    """Compare two PDFs by overlaying them with different colors."""
-    doc1 = fitz.open(path1)
-    doc2 = fitz.open(path2)
-    result_doc = fitz.open()
-
-    for i in range(min(len(doc1), len(doc2))):
-        p1 = doc1[i]
-
-        # New page in result
-        res_page = result_doc.new_page(width=p1.rect.width, height=p1.rect.height)
-
-        # Overlay both documents
-        res_page.show_pdf_page(res_page.rect, doc1, i)
-        res_page.show_pdf_page(res_page.rect, doc2, i, overlay=True)
-
-    result_doc.save(output_path)
-    result_doc.close()
-    doc1.close()
-    doc2.close()
+    """Overlay corresponding pages up to the shorter input length."""
+    _overlay(path1, path2, output_path, pairwise=True)

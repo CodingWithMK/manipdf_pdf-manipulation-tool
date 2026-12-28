@@ -1,68 +1,59 @@
+from collections.abc import Callable
+from io import BytesIO
 from pathlib import Path
 
-import fitz
+from pypdf import PdfReader, PdfWriter
+from reportlab.pdfgen.canvas import Canvas
+
+from .text_edits import rewrite_matches
+
+
+def stamp(
+    input_path: Path,
+    output_path: Path,
+    draw: Callable[[Canvas, int, int, float, float], None],
+) -> None:
+    writer = PdfWriter(clone_from=input_path)
+    for index, page in enumerate(writer.pages, 1):
+        if page.rotation:
+            page.transfer_rotation_to_content()
+        box = page.cropbox
+        w, h = float(box.width), float(box.height)
+        data = BytesIO()
+        canvas = Canvas(data, pagesize=(w, h))
+        draw(canvas, index, len(writer.pages), w, h)
+        canvas.save()
+        page.merge_translated_page(
+            PdfReader(data).pages[0], float(box.left), float(box.bottom)
+        )
+    writer.write(output_path)
 
 
 def add_page_numbers(
-    input_path: Path, 
-    output_path: Path, 
+    input_path: Path,
+    output_path: Path,
     text_format: str = "Page {page} of {total}",
     fontsize: int = 10,
-    margin_bottom: int = 20
+    margin_bottom: int = 20,
 ) -> None:
-    """Add page numbers to the bottom center of each page."""
-    with fitz.open(input_path) as doc:
-        total = len(doc)
-        for i, page in enumerate(doc):
-            text = text_format.format(page=i + 1, total=total)
-            # Bottom center position
-            rect = page.rect
-            # Create a larger textbox at the bottom to ensure text fits
-            text_rect = fitz.Rect(
-                0, 
-                rect.height - margin_bottom - fontsize * 2, 
-                rect.width, 
-                rect.height - margin_bottom
-            )
-            page.insert_textbox(
-                text_rect,
-                text,
-                fontsize=fontsize,
-                color=(0, 0, 0),
-                align=fitz.TEXT_ALIGN_CENTER
-            )
-        doc.save(output_path)
-
-def compress_pdf(input_path: Path, output_path: Path) -> None:
-    """Compress PDF using garbage collection and deflation."""
-    with fitz.open(input_path) as doc:
-        # garbage=4 is maximum garbage collection
-        doc.save(
-            output_path, 
-            garbage=4, 
-            deflate=True, 
-            clean=True
+    def draw(canvas: Canvas, index: int, total: int, w: float, h: float) -> None:
+        canvas.setFont("Helvetica", fontsize)
+        canvas.drawCentredString(
+            w / 2, margin_bottom, text_format.format(page=index, total=total)
         )
 
+    stamp(input_path, output_path, draw)
+
+
+def compress_pdf(input_path: Path, output_path: Path) -> None:
+    writer = PdfWriter(clone_from=input_path)
+    for page in writer.pages:
+        page.compress_content_streams()
+    writer.compress_identical_objects()
+    writer.write(output_path)
+
+
 def find_replace_text(
-    input_path: Path, 
-    search_text: str, 
-    replace_text: str, 
-    output_path: Path
+    input_path: Path, search_text: str, replace_text: str, output_path: Path
 ) -> int:
-    """
-    Search and replace text in a PDF. 
-    Note: This is a basic implementation using redactions.
-    Returns the number of replacements made.
-    """
-    count = 0
-    with fitz.open(input_path) as doc:
-        for page in doc:
-            areas = page.search_for(search_text)
-            for rect in areas:
-                # Add redaction for the search text
-                page.add_redact_annot(rect, text=replace_text, fill=(1, 1, 1))
-                count += 1
-            page.apply_redactions()
-        doc.save(output_path)
-    return count
+    return rewrite_matches(input_path, output_path, search_text, replace_text)

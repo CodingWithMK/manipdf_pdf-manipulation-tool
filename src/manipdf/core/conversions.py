@@ -1,54 +1,53 @@
 import subprocess
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
-import fitz
+from PIL import Image
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 
+from manipdf.core.render import document, render_image
 from manipdf.core.runtime import resolve_libreoffice_cmd
 
 
 def images_to_pdf(image_paths: list[Path], output_path: Path) -> None:
-    """Convert multiple images into a single PDF."""
-    doc = fitz.open()
-    for img_path in image_paths:
-        img_doc = fitz.open(img_path)
-        pdf_bytes = img_doc.convert_to_pdf()
-        img_pdf = fitz.open("pdf", pdf_bytes)
-        doc.insert_pdf(img_pdf)
-        img_pdf.close()
-    doc.save(output_path)
-    doc.close()
+    if not image_paths:
+        raise ValueError("Select at least one image.")
+    output = Canvas(str(output_path))
+    for path in image_paths:
+        with Image.open(path) as image:
+            w, h = image.size
+            dx, dy = image.info.get("dpi", (96, 96))
+            width, height = 72 * w / (dx or 96), 72 * h / (dy or 96)
+        output.setPageSize((width, height))
+        output.drawImage(str(path), 0, 0, width, height, mask="auto")
+        output.showPage()
+    output.save()
+
 
 def pdf_to_images(input_path: Path, output_dir: Path, dpi: int = 300) -> list[Path]:
-    """Render each page of a PDF as an image."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    image_files = []
-    with fitz.open(input_path) as doc:
-        for page_num in range(len(doc)):
-            page = doc[page_num]
-            pix = page.get_pixmap(dpi=dpi)
-            out_file = output_dir / f"page_{page_num + 1}.png"
-            pix.save(str(out_file))
-            image_files.append(out_file)
-    return image_files
+    images = []
+    with document(input_path) as doc:
+        for i in range(len(doc)):
+            path = output_dir / f"page_{i + 1}.png"
+            with closing(doc[i]) as page, render_image(page, dpi / 72) as image:
+                image.save(path, dpi=(dpi, dpi))
+            images.append(path)
+    return images
+
 
 def extract_images_from_pdf(input_path: Path, output_dir: Path) -> list[Path]:
-    """Extract all embedded images from a PDF."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    extracted_images = []
-    with fitz.open(input_path) as doc:
-        for i, page in enumerate(doc):
-            image_list = page.get_images()
-            for img_index, img in enumerate(image_list):
-                xref = img[0]
-                base_image = doc.extract_image(xref)
-                image_bytes = base_image["image"]
-                image_ext = base_image["ext"]
-                out_file = output_dir / f"image_p{i+1}_{img_index+1}.{image_ext}"
-                with open(out_file, "wb") as f:
-                    f.write(image_bytes)
-                extracted_images.append(out_file)
-    return extracted_images
+    files = []
+    for i, page in enumerate(PdfReader(input_path).pages, 1):
+        for j, image in enumerate(page.images, 1):
+            path = output_dir / f"image_p{i}_{j}{Path(image.name).suffix}"
+            path.write_bytes(image.data)
+            files.append(path)
+    return files
+
 
 def office_to_pdf(input_path: Path, output_dir: Path, timeout: int = 120) -> Path:
     """Convert Office document to PDF using LibreOffice with an isolated profile."""

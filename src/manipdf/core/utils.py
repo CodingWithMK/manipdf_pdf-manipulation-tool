@@ -1,7 +1,9 @@
 import re
+from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 
-import fitz
+from manipdf.core.render import document, render_image
 
 
 def parse_page_intervals(
@@ -63,31 +65,36 @@ def get_page_count(input_path: Path) -> int:
     """Safely get total pages from a PDF."""
     if not input_path.exists():
         raise FileNotFoundError(f"File not found: {input_path}")
-    with fitz.open(input_path) as doc:
+    with document(input_path) as doc:
         return len(doc)
 
 
 def get_pdf_thumbnails(input_path: Path, dpi: int = 72) -> list[bytes]:
     """Generate PNG thumbnails for each page of the PDF."""
-    thumbnails = []
-    with fitz.open(input_path) as doc:
-        for page in doc:
-            pix = page.get_pixmap(dpi=dpi)
-            thumbnails.append(pix.tobytes("png"))
-    return thumbnails
+    return _thumbnails(input_path, 0, None, dpi)[1]
 
 
 def preview_window(path: Path, start: int, size: int) -> tuple[int, list[bytes]]:
-    """Return the page count and only the requested strip of preview images."""
     if start < 0 or size <= 0:
         raise ValueError("Invalid preview window")
+    return _thumbnails(path, start, size, None)
+
+
+def _thumbnails(
+    path: Path, start: int, size: int | None, dpi: int | None
+) -> tuple[int, list[bytes]]:
     images = []
-    with fitz.open(path) as doc:
+    with document(path) as doc:
         count = len(doc)
-        for index in range(start, min(count, start + size)):
-            page = doc[index]
-            rect = page.rect
-            scale = min(150 / rect.width, 200 / rect.height)
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
-            images.append(pix.tobytes("png"))
+        end = count if size is None else min(count, start + size)
+        for index in range(start, end):
+            with closing(doc[index]) as page:
+                width, height = page.get_size()
+                scale = dpi / 72 if dpi is not None else min(150 / width, 200 / height)
+                with render_image(page, scale) as image:
+                    if dpi is None:
+                        image.thumbnail((150, 200))
+                    data = BytesIO()
+                    image.save(data, format="PNG")
+                    images.append(data.getvalue())
     return count, images

@@ -333,7 +333,7 @@ def redact(
     text: str = typer.Option(..., "--text", "-t", help="Text string to redact."),
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
-    """Redact specific text (black box it)."""
+    """Mask searchable text and flatten matching pages. Verify the output."""
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -343,7 +343,7 @@ def redact(
     with console.status("[bold green]Redacting text..."):
         count = security.redact_text(input_path, text, output)
     msg = (
-        f"[bold green]Redacted {count} instances of '{text}'. "
+        f"[bold green]Redacted {count} matches. "
         f"Saved to {output}[/bold green]"
     )
     console.print(msg)

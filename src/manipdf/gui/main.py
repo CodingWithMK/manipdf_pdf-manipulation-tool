@@ -1128,7 +1128,7 @@ class PageActionTab(ToolTab):
             "delete": "Remove specific pages.",
             "extract": "Extract pages.",
             "sort": "Reorder pages.",
-            "redact": "Black out text.",
+            "redact": "Mask searchable text. Verify flattened pages.",
             "rotate": "Rotate pages.",
         }
         self.content_layout.addWidget(
