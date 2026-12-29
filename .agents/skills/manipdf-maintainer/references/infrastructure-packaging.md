@@ -12,9 +12,9 @@ Master roadmap lives in `docs/plans/DISTRIBUTION_PHASES_PLAN.md` and
 - **Package manager:** `uv` (`pyproject.toml` + `uv.lock`, `.python-version`, `requires-python = ">=3.12"`).
 - **Build backend:** `hatchling` with wheel target `packages = ["src/manipdf"]`.
 - **Console / GUI scripts (`[project.scripts]` target):**
-  - `manipdf = "manipdf.cli.entrypoint:main"` (CLI, zero Qt)
-  - `manipdf-gui = "manipdf.gui.entrypoint:main"` (Desktop GUI)
-- **Packaging group:** Declare `pyinstaller>=6.10.0` in `[dependency-groups]` (`packaging`) and sync with `uv sync --all-groups`.
+  - `manipdf = "manipdf.cli.entrypoint:launch"` (CLI, zero Qt)
+  - `manipdf-gui = "manipdf.gui.entrypoint:launch"` (Desktop GUI)
+- **Packaging group:** Declare `pyinstaller>=6.15,<7` in `[dependency-groups]` (`packaging`) and sync with `uv sync --all-groups`.
 - **Windows shell specifics:** Always set `$env:PYTHONUTF8 = "1"` before running
   `pytest`, `ruff`, `mypy`, or CLI commands on Windows PowerShell 5.1; use `;`
   and `$LASTEXITCODE` checks instead of `&&` / `||`.
@@ -62,19 +62,23 @@ and `manipdf` executables in the same directory causes one to overwrite the othe
 - **No PyInstaller 5 legacy args:** Omit `win_no_prefer_redirects`,
   `win_private_assemblies`, and `cipher`.
 - **Dynamic version:** Parse `VERSION` (fallback `__version__`) from
-  `src/manipdf/core/version.py` using `ast.parse`; never hardcode version strings.
+  `src/manipdf/core/version.py` using the existing version loader in the spec. Avoid hardcoded versions.
 - **No `collect_all("PySide6")`:** Rely on PyInstaller's built-in PySide6 hooks
   and explicitly exclude unused Qt modules (`PySide6.QtWebEngine*`,
   `PySide6.Qt3D*`, `PySide6.QtQml`, `PySide6.QtQuick`, `PySide6.QtMultimedia`,
   `PySide6.QtSql`, `PySide6.QtBluetooth`, `PySide6.QtNfc`,
   `PySide6.QtPositioning`, `PySide6.QtSensors`, `PySide6.QtSerialPort`,
   `PySide6.QtTest`), `tkinter`, and `pytest`.
-- **CLI-only exclusions:** Exclude `PySide6`, `shiboken6`, and `manipdf.gui` in
-  `cli_a`; collect `collect_submodules("manipdf.gui")` only in `gui_a`.
-- **Conditional Apache 2.0 OCR hooks:** Check `importlib.util.find_spec("rapidocr")`
-  and `find_spec("onnxruntime")` and collect data/dynamic libs only when installed,
-  alongside `pytesseract` and optional `vendor/` staging. Never hard-fail if
-  optional OCR engines or `vendor/` are absent during local dev builds.
+- Exclude `PySide6`, `shiboken6` and `manipdf.gui` from the CLI analysis.
+  Let GUI hooks collect the reviewed subset. Filter both data and binaries
+  before merging. Inspect both executable archives and the shared runtime.
+- Use the [open-source review](open-source.md) when changing vendor payloads,
+  hooks or lockfile versions. Keep local builds possible without vendor files.
+  An installed package alone is never a reason to bundle it.
+- Run `uv run --locked python packaging/scripts/build_bundle.py --clean`
+  after source changes settle. If the core modules differ across entry points,
+  rebuild both from the same revision and repeat the frozen smoke tests.
+
 
 ---
 

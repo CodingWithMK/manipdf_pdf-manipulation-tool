@@ -2,7 +2,8 @@
 name: manipdf-maintainer
 description: >-
   Comprehensive maintenance handbook for ManiPDF covering code quality, core
-  system architecture, packaging/infrastructure, runtime efficiency, and
+  system architecture, MIT-compatible dependencies, Qt module licensing,
+  packaging, performance regression prevention, and
   PySide6 UI design. Use when adding features, fixing bugs, refactoring core,
   CLI, or GUI code, updating PyInstaller/vendor packaging, reviewing PRs, or
   maintaining ManiPDF's quality, performance, and visual standards.
@@ -13,6 +14,15 @@ description: >-
 Project-specific invariants, architecture rules, efficiency standards, and UI
 design contracts for maintaining **ManiPDF** (local, privacy-first PDF
 manipulation suite). Pairs with `feature-workflow` and `karpathy-guidelines`.
+
+## Start with the change
+
+- For a library, Qt module, plugin, asset, vendor payload or packaging change,
+  follow the [open-source review](references/open-source.md). Keep original
+  ManiPDF code MIT-licensed and retain each dependency's terms.
+- For PDF operations, startup, previews, concurrency or caching, use the
+  [performance guide](references/performance.md). Verify output before timing.
+- Apply both reviews when changing engines or moving work into native code.
 
 ## Quick Reference Map
 
@@ -57,7 +67,8 @@ Never place loose test files in the root `tests/` directory. Put tests in:
 - Reuse fixtures from `tests/conftest.py`: `qapp`, `sample_pdf` (3 pages),
   `another_pdf` (1 page), `rust_pdf` (6-page deterministic fallback).
 - Enforce **non-vacuity**: verify outputs exist, start with `b"%PDF-"`, and have
-  the expected page count/text via `fitz.open(...)`.
+  page count and text with `pypdf.PdfReader`. Render with PDFium and check pixels
+  when appearance or redaction matters.
 - For async GUI E2E tests, drain `QThreadPool.globalInstance().waitForDone(...)`
   plus `app.processEvents()` until `tab._is_busy is False`.
 
@@ -83,6 +94,8 @@ src/manipdf/gui/    -> PySide6 adapter. Calls core exclusively via ToolTab.run_t
 ```
 
 - **Core module responsibilities:**
+  - `render.py`: serialized PDFium access, rendering, guarded page imports and rotation.
+  - `text_edits.py`: search, masking and reconstruction of affected pages.
   - `organization.py`: merge, split, delete, rotate, extract (single & separate), sort, n-up, overlay.
   - `security.py`: AES-256 encrypt, decrypt, text redaction, text watermark.
   - `modification.py`: page numbers, compression, find & replace.
@@ -145,16 +158,14 @@ the full PyInstaller spec rules, vendor layout, and installer matrix. Key rules:
   - `_cleanup_ui()` always restores button text/enabled state and cursor on both
     `finished` and `error` signals.
 
-### PyMuPDF (`fitz`) & Memory Hygiene
-- Always close PyMuPDF documents deterministically using `with fitz.open(...) as doc:`
-  or `try / finally: doc.close()`. Unclosed handles leak memory and trigger
-  Windows `PermissionError` on temp/output files.
-- When creating intermediate documents (`images_to_pdf`, `split_pdf`, `ocr_pdf`,
-  `nup_pdf`, `compare_pdfs`), close every intermediate `fitz.Document` inside the
-  loop (including source image docs `img_doc.close()`).
-- Match DPI to purpose: `72 dpi` for UI preview thumbnails (`get_pdf_thumbnails`),
-  `300 dpi` for OCR and high-res page exports.
-- Use `garbage=4, deflate=True, clean=True` for PDF compression.
+### PDF engine and memory
+
+- Keep PDFium calls and native cleanup under the shared lock in `render.py`.
+  Close child objects before their parents. Detach image data before closing bitmaps.
+- Keep extraction previews bounded to the visible window plus a small margin.
+  Keep the 300 dpi path for OCR and edited pages unless fidelity tests justify a change.
+- Use the existing pypdf compression path. Compare size, visual quality and time.
+  Never trade document semantics or redaction coverage for throughput.
 
 ### Asset & Bundle Size Efficiency
 - Cache generated QSS chevron PNGs via `@lru_cache` in
@@ -165,8 +176,8 @@ the full PyInstaller spec rules, vendor layout, and installer matrix. Key rules:
 - In PyInstaller specs, **never** call `collect_all("PySide6")`; explicitly
   exclude unused Qt modules (`QtWebEngine*`, `Qt3D*`, `QtQml`, `QtQuick`,
   `QtMultimedia`, `QtSql`, `QtBluetooth`, `QtNfc`, `QtPositioning`, `QtSensors`,
-  `QtSerialPort`, `QtTest`), `tkinter`, and `pytest`. Collect optional OCR
-  (`rapidocr`, `onnxruntime`) conditionally via `importlib.util.find_spec`.
+  `QtSerialPort`, `QtTest`), `tkinter`, and `pytest`. Include only reviewed optional
+  runtimes and inspect the final artifacts on each platform.
 
 ---
 
@@ -201,7 +212,8 @@ table, QSS checklist, and widget dimensions. Core rules for every GUI change:
 
 1. **Architecture:** Zero Qt/Typer imports in `core/`; zero top-level Qt/GUI imports in `cli/`.
 2. **Freeze safety:** No CWD-relative asset paths; external binaries resolved bundled-first.
-3. **Efficiency:** Heavy work runs via `ToolTab.run_task`; every `fitz.open` is closed cleanly.
+3. **Efficiency:** Heavy work runs via `ToolTab.run_task`; close native resources and measure changed workloads.
 4. **UI parity:** Both Dark and Light themes verified; tab uses layout helpers, bounded widths/heights, trailing stretch, and visible arrows.
 5. **Tests:** Added/updated in the right tier (`unit`, `integration`, `e2e`) with non-vacuity assertions.
-6. **Verification:** `$env:PYTHONUTF8="1"; uv run ruff check .; uv run mypy src/; uv run pytest -v` all green.
+6. **Distribution:** Review new direct and transitive dependencies, Qt plugins, notices and source obligations. Record unresolved items before shipping.
+7. **Verification:** `$env:PYTHONUTF8="1"; uv run ruff check .; uv run mypy src/; uv run pytest -v` all green.
