@@ -183,3 +183,27 @@ def test_extract_pages_as_separate_pdfs_creates_nested_dir(
     assert len(generated) == 1
     assert output_dir.exists()
     assert generated[0].parent == output_dir
+
+
+def test_catalog_and_annotation_fallback(sample_pdf: Path, tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+    from pypdf.annotations import Text
+
+    from manipdf.core.render import copy_pages, rotate_document
+
+    marked = tmp_path / "marked.pdf"
+    output = tmp_path / "output.pdf"
+    writer = PdfWriter(clone_from=sample_pdf)
+    writer.add_annotation(0, Text(rect=(10, 10, 50, 50), text="Keep this"))
+    writer.write(marked)
+    assert not copy_pages([marked], output, [0])
+    extract_pages(marked, [0], output)
+    assert (
+        PdfReader(output).pages[0]["/Annots"][0].get_object()["/Contents"]
+        == "Keep this"
+    )
+    writer.add_outline_item("Chapter", 0)
+    writer.write(marked)
+    assert not rotate_document(marked, {0: 90}, output)
+    rotate_pages(marked, {0: 90}, output)
+    assert PdfReader(output).outline[0].title == "Chapter"

@@ -4,8 +4,12 @@ from pathlib import Path
 
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 
+from .render import copy_pages, rotate_document
+
 
 def merge_pdfs(input_paths: list[Path], output_path: Path) -> None:
+    if input_paths and copy_pages(input_paths, output_path):
+        return
     writer = PdfWriter()
     for path in input_paths:
         writer.append(str(path))
@@ -48,6 +52,8 @@ def delete_pages(input_path: Path, page_indices: list[int], output_path: Path) -
 def rotate_pages(
     input_path: Path, rotations: dict[int, int], output_path: Path
 ) -> None:
+    if rotate_document(input_path, rotations, output_path):
+        return
     writer = PdfWriter(clone_from=input_path)
     for index, angle in rotations.items():
         page = writer.pages[index]
@@ -58,6 +64,8 @@ def rotate_pages(
 def extract_pages(input_path: Path, page_indices: list[int], output_path: Path) -> None:
     if not page_indices:
         raise ValueError("Select at least one page.")
+    if copy_pages([input_path], output_path, page_indices):
+        return
     writer = PdfWriter()
     writer.append(str(input_path), pages=page_indices)
     writer.write(output_path)
