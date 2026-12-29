@@ -9,6 +9,7 @@ src = root / "src"
 vendor = root / "vendor"
 datas = [(str(vendor), "vendor")] if vendor.is_dir() else []
 datas.append((str(root / "assets/images/ManiPDF_Logo.png"), "manipdf/gui"))
+datas.append((str(distribution("reportlab").locate_file("reportlab/fonts/Vera.ttf")), "reportlab/fonts"))
 binaries = collect_dynamic_libs("pypdfium2_raw")
 hidden = ["pypdf._crypt_providers._cryptography"]
 datas.extend([(str(root / name), ".") for name in ("LICENSE","THIRD_PARTY_NOTICES.md")])

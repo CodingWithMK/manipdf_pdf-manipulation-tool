@@ -2,6 +2,7 @@
 
 import zlib
 from contextlib import closing
+from ctypes import byref, c_double
 from io import BytesIO
 from math import pi
 from pathlib import Path
@@ -10,10 +11,24 @@ import pypdfium2 as pdfium
 from PIL import ImageDraw
 from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, NumberObject, StreamObject
-from pypdfium2.raw import FPDFText_GetCharAngle
+from pypdfium2.raw import FPDFText_GetCharAngle, FPDFText_GetCharOrigin
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from .render import document
+
+FONT = "ManiVera"
+
+
+def register_font() -> str:
+    if FONT not in pdfmetrics.getRegisteredFontNames():
+        import reportlab
+
+        font = Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
+        pdfmetrics.registerFont(TTFont(FONT, str(font)))
+    return FONT
+
 
 SCALE = 300 / 72
 
@@ -24,6 +39,7 @@ def _rebuild(
     matches: list[tuple[int, int]],
     replacement: str | None,
 ) -> PageObject:
+    register_font()
     data = BytesIO()
     w, h = page.get_size()
     canvas = Canvas(data, pagesize=(w, h))
@@ -51,15 +67,25 @@ def _rebuild(
                 u, v = pos.to_bitmap(r, t)
                 left, right = sorted((x, u))
                 top, bottom = sorted((y, v))
+                # Allow for italic overhang and antialiasing at print resolution.
+                bleed = max(4, round((bottom - top) * 0.06)) + 3
                 draw.rectangle(
-                    (left - 3, top - 3, right + 3, bottom + 3),
+                    (left - bleed, top - 3, right + bleed, bottom + 3),
                     fill="black" if replacement is None else "white",
                 )
                 if replacement and i == 0:
+                    # Glyph bounds include descenders. Use the source baseline
+                    # for horizontal text when PDFium supplies one in this box.
+                    px, py = c_double(), c_double()
+                    baseline = h - bottom / SCALE + pad
+                    if FPDFText_GetCharOrigin(text, start, byref(px), byref(py)):
+                        _, by = pos.to_bitmap(px.value, py.value)
+                        if top <= by <= bottom:
+                            baseline = h - by / SCALE
                     labels.append(
                         (
                             left / SCALE,
-                            h - bottom / SCALE,
+                            baseline,
                             (right - left) / SCALE,
                             (bottom - top) / SCALE,
                         )
@@ -93,11 +119,11 @@ def _rebuild(
         for x, y, width, height in labels:
             size = min(
                 height,
-                width / max(0.01, canvas.stringWidth(replacement, "Helvetica", 1)),
+                width / max(0.01, canvas.stringWidth(replacement, FONT, 1)),
             )
             if size <= 0:
                 raise ValueError("Replacement has no visible area.")
-            canvas.setFont("Helvetica", size)
+            canvas.setFont(FONT, size)
             canvas.drawString(x, y, replacement)
     canvas.save()
     data.seek(0)
@@ -126,12 +152,12 @@ def _search_layer(
     turn = 0
     left = right = bottom = top = 0.0
 
-    def emit() -> None:
+    def emit(space: bool = False) -> None:
         dx, dy = right - left, top - bottom
         size, advance = (dx, dy) if turn % 2 else (dy, dx)
         if not size or not advance or not word:
             return
-        width = canvas.stringWidth(word, "Helvetica", size)
+        width = canvas.stringWidth(word, FONT, size)
         if width <= 0:
             return
         offset = size * 0.18
@@ -141,15 +167,15 @@ def _search_layer(
             (-1, 0, 0, -1, right, top - offset),
             (0, -1, 1, 0, left + offset, top),
         )[turn]
-        obj.setFont("Helvetica", size)
+        obj.setFont(FONT, size)
         obj.setHorizScale(100 * advance / width)
         obj.setTextTransform(*transform)
-        obj.textOut(word)
+        obj.textOut(word + (" " if space else ""))
 
     for index in range(start, start + count):
         char = text.get_text_range(index, 1)
         if not char or not char.isprintable() or char.isspace():
-            emit()
+            emit(space=char == " ")
             word = ""
             continue
         x0, b, x1, t = text.get_charbox(index, loose=True)
@@ -172,7 +198,9 @@ def _search_layer(
     emit()
     # PDF text state survives ET. Do not stretch later visible replacements.
     obj.setHorizScale(100)
+    canvas.saveState()
     canvas.drawText(obj)
+    canvas.restoreState()
 
 
 def rewrite_matches(

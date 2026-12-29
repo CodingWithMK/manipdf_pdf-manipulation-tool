@@ -6,7 +6,7 @@ The [MIT license](LICENSE) covers original ManiPDF code. Other works retain thei
 
 - [pypdf](https://github.com/py-pdf/pypdf) uses BSD-3-Clause. AES support uses cryptography under its Apache-2.0 or BSD terms.
 - [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) is available under Apache-2.0 or BSD-3-Clause. PDFium has a BSD-style license and embeds third-party code. Keep the PDFium build and dependency notices from the exact wheel.
-- [ReportLab](https://www.reportlab.com/opensource/) uses a BSD license. Fonts have separate terms. Pillow also has its own license.
+- [ReportLab](https://www.reportlab.com/opensource/) uses a BSD license. Bitstream Vera is used under its separate license (included in licenses/reportlab/reportlab/fonts/bitstream-vera-license.txt in the bundle). Pillow also has its own license.
 
 ## Desktop runtime
 
