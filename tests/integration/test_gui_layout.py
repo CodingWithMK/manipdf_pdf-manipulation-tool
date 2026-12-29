@@ -282,7 +282,7 @@ def test_page_action_tab_reads_indices_input(
     delete_tab.indices_input.setText("1, 2")
 
     with (
-        patch("manipdf.gui.main.utils.get_page_count", return_value=5),
+        patch("manipdf.core.utils.get_page_count", return_value=5),
         patch(
             "manipdf.gui.main.QFileDialog.getSaveFileName",
             return_value=("", ""),

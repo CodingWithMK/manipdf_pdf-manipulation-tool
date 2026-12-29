@@ -2,7 +2,6 @@ import io
 from contextlib import closing
 from pathlib import Path
 
-import pytesseract
 from pypdf import PdfWriter
 from reportlab.lib import pagesizes
 
@@ -29,6 +28,8 @@ def _validate_tessdata_languages(language: str, tessdata_dir: Path) -> None:
 
 def ocr_pdf(input_path: Path, output_path: Path, language: str = "eng") -> None:
     """Apply OCR to a PDF to make it searchable."""
+    import pytesseract
+
     tesseract_cmd, tessdata_dir = configure_ocr_runtime()
     if tesseract_cmd is None:
         raise RuntimeError(

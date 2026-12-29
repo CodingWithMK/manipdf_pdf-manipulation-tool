@@ -3,15 +3,6 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from manipdf.core import (
-    advanced,
-    conversions,
-    modification,
-    organization,
-    security,
-    utils,
-)
-
 app = typer.Typer(help="ManiPDF - Local, privacy-first PDF manipulation suite.")
 console = Console()
 
@@ -40,6 +31,8 @@ def merge(
     output: Path = typer.Option(..., "--output", "-o", help="Output merged PDF file."),
 ) -> None:
     """Merge multiple PDFs into one."""
+    from manipdf.core import organization
+
     for path in inputs:
         if not path.exists():
             console.print(f"[bold red]Error: File '{path}' does not exist.[/bold red]")
@@ -58,6 +51,8 @@ def split(
     ),
 ) -> None:
     """Split a PDF into individual pages."""
+    from manipdf.core import organization
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -82,6 +77,8 @@ def delete(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Delete specific pages from a PDF."""
+    from manipdf.core import organization, utils
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -114,6 +111,8 @@ def rotate(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Rotate specific pages."""
+    from manipdf.core import organization
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -155,6 +154,8 @@ def extract(
     ),
 ) -> None:
     """Extract specific pages into a new PDF or as separate PDF files."""
+    from manipdf.core import organization, utils
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -214,6 +215,8 @@ def sort(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Sort pages based on a specific order."""
+    from manipdf.core import organization, utils
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -245,6 +248,8 @@ def nup(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Create an N-up layout (multiple pages per sheet)."""
+    from manipdf.core import organization
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -266,6 +271,8 @@ def overlay(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Overlay one PDF onto another."""
+    from manipdf.core import organization
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -294,6 +301,8 @@ def encrypt(
     ),
 ) -> None:
     """Encrypt a PDF with a password."""
+    from manipdf.core import security
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -313,6 +322,8 @@ def decrypt(
     ),
 ) -> None:
     """Decrypt a PDF with a password."""
+    from manipdf.core import security
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -334,6 +345,8 @@ def redact(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Mask searchable text and flatten matching pages. Verify the output."""
+    from manipdf.core import security
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -356,6 +369,8 @@ def watermark(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Add a text watermark to every page."""
+    from manipdf.core import security
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -375,6 +390,8 @@ def number(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Add page numbers to the bottom center."""
+    from manipdf.core import modification
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -393,6 +410,8 @@ def edit_text(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Find and replace text in a PDF (local)."""
+    from manipdf.core import modification
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -414,6 +433,8 @@ def compress(
     ),
 ) -> None:
     """Compress a PDF file."""
+    from manipdf.core import modification
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -436,6 +457,8 @@ def to_pdf(
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
 ) -> None:
     """Convert images or Office documents to PDF. Supports directories for images."""
+    from manipdf.core import conversions
+
     resolved_inputs: list[Path] = []
     image_exts = {".png", ".jpg", ".jpeg", ".bmp", ".tiff"}
 
@@ -489,6 +512,8 @@ def from_pdf(
     ),
 ) -> None:
     """Convert PDF pages to images or extract embedded images."""
+    from manipdf.core import conversions
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -516,6 +541,8 @@ def blank(
     pages: int = typer.Option(1, "--pages", "-p", help="Number of pages."),
 ) -> None:
     """Create a blank PDF."""
+    from manipdf.core import advanced
+
     advanced.create_blank_pdf(output, pages)
     msg = f"[bold green]Created {pages}-page blank PDF at {output}[/bold green]"
     console.print(msg)
@@ -530,6 +557,8 @@ def ocr(
     ),
 ) -> None:
     """Apply OCR to a PDF to make it searchable."""
+    from manipdf.core import advanced
+
     if not input_path.exists():
         console.print(
             f"[bold red]Error: File '{input_path}' does not exist.[/bold red]"
@@ -552,6 +581,8 @@ def compare(
     output: Path = typer.Option(..., "--output", "-o", help="Output comparison PDF."),
 ) -> None:
     """Compare two PDFs by overlaying them."""
+    from manipdf.core import advanced
+
     if not pdf1.exists():
         console.print(f"[bold red]Error: File '{pdf1}' does not exist.[/bold red]")
         raise typer.Exit(code=1)

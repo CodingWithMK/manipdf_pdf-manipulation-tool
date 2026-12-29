@@ -45,14 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from manipdf.core import (
-    advanced,
-    conversions,
-    modification,
-    organization,
-    security,
-    utils,
-)
+from manipdf.core import utils
 from manipdf.core.runtime import get_bundle_root
 from manipdf.gui.widgets import ThemeSegmentedToggle
 
@@ -782,6 +775,8 @@ class MergeTab(ToolTab):
                 self.file_list.addItem(p.name)
 
     def run(self) -> None:
+        from manipdf.core import organization
+
         if not self.selected_files or self._is_busy:
             return
         output, _ = QFileDialog.getSaveFileName(
@@ -839,6 +834,8 @@ class SplitTab(ToolTab):
             self.drop_zone.label.setText(f"Selected: {self.file_path.name}")
 
     def run(self) -> None:
+        from manipdf.core import organization
+
         if not self.file_path or self._is_busy:
             return
         output_dir = QFileDialog.getExistingDirectory(self, "Select Output Directory")
@@ -1014,6 +1011,8 @@ class SelectiveExtractTab(ToolTab):
             )
 
     def run(self) -> None:
+        from manipdf.core import organization
+
         if not self.file_path or self._is_busy:
             return
         interval_str = self.intervals_input.text().strip()
@@ -1187,6 +1186,8 @@ class PageActionTab(ToolTab):
             self.drop_zone.label.setText(paths[0].name)
 
     def run(self) -> None:
+        from manipdf.core import organization, security
+
         if not self.file_path or self._is_busy:
             return
         if self.mode == "redact":
@@ -1339,6 +1340,9 @@ class OrganizationPanel(BasePanel):
                 dz.label.setText(paths[0].name)
 
         def on_nup_run() -> None:
+
+            from manipdf.core import organization
+
             if not getattr(nup, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(self, "Save", "nup.pdf", "PDF (*.pdf)")
@@ -1404,6 +1408,9 @@ class OrganizationPanel(BasePanel):
                 dz2.label.setText(paths[0].name)
 
         def on_ovl_run() -> None:
+
+            from manipdf.core import organization
+
             if not (getattr(ovl, "main", None) and getattr(ovl, "ovl", None)):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1465,6 +1472,9 @@ class SecurityPanel(BasePanel):
                 dz.label.setText(paths[0].name)
 
         def on_enc_run() -> None:
+
+            from manipdf.core import security
+
             if not (getattr(enc, "path", None) and pw.text()):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1518,6 +1528,9 @@ class SecurityPanel(BasePanel):
                 dz_d.label.setText(paths[0].name)
 
         def on_dec_run() -> None:
+
+            from manipdf.core import security
+
             if not getattr(dec, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1568,6 +1581,9 @@ class SecurityPanel(BasePanel):
                 dz_w.label.setText(paths[0].name)
 
         def on_wm_run() -> None:
+
+            from manipdf.core import security
+
             if not getattr(wm, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1630,6 +1646,9 @@ class ModificationPanel(BasePanel):
                 dz.label.setText(paths[0].name)
 
         def on_et_run() -> None:
+
+            from manipdf.core import modification
+
             if not getattr(et, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1678,6 +1697,9 @@ class ModificationPanel(BasePanel):
                 dz_p.label.setText(paths[0].name)
 
         def on_pn_run() -> None:
+
+            from manipdf.core import modification
+
             if not getattr(pn, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1722,6 +1744,9 @@ class ModificationPanel(BasePanel):
                 dz_c.label.setText(paths[0].name)
 
         def on_comp_run() -> None:
+
+            from manipdf.core import modification
+
             if not getattr(comp, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1779,6 +1804,9 @@ class ConversionPanel(BasePanel):
             dz.label.setText(f"{len(i2p.files)} items selected")  # type: ignore[attr-defined]
 
         def on_i2p_run() -> None:
+
+            from manipdf.core import conversions
+
             if not i2p.files:  # type: ignore[attr-defined]
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1826,6 +1854,9 @@ class ConversionPanel(BasePanel):
                 dz_p.label.setText(paths[0].name)
 
         def on_p2i_run() -> None:
+
+            from manipdf.core import conversions
+
             if not getattr(p2i, "path", None):
                 return
             out = QFileDialog.getExistingDirectory(self, "Select Output Folder")
@@ -1881,6 +1912,9 @@ class AdvancedPanel(BasePanel):
                 dz.label.setText(paths[0].name)
 
         def on_ocr_run() -> None:
+
+            from manipdf.core import advanced
+
             if not getattr(ocr, "path", None):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1945,6 +1979,9 @@ class AdvancedPanel(BasePanel):
                 dz2.label.setText(paths[0].name)
 
         def on_compare_run() -> None:
+
+            from manipdf.core import advanced
+
             if not (getattr(comp, "p1", None) and getattr(comp, "p2", None)):
                 return
             out, _ = QFileDialog.getSaveFileName(
@@ -1995,6 +2032,9 @@ class AdvancedPanel(BasePanel):
             self.show_toast(f"Created:\n{bk._task_context['out']}")
 
         def on_blank_run() -> None:
+
+            from manipdf.core import advanced
+
             out, _ = QFileDialog.getSaveFileName(
                 self, "Save", "blank.pdf", "PDF (*.pdf)"
             )

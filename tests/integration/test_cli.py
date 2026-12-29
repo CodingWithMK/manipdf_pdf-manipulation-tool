@@ -331,7 +331,7 @@ def test_cli_to_pdf_files_directory_empty_and_office(tmp_path: Path) -> None:
 
     docx = tmp_path / "memo.docx"
     docx.write_bytes(b"fake")
-    with patch("manipdf.cli.main.conversions.office_to_pdf") as mock_office:
+    with patch("manipdf.core.conversions.office_to_pdf") as mock_office:
         res_office = runner.invoke(
             app, ["to-pdf", str(docx), "-o", str(tmp_path / "memo.pdf")]
         )
@@ -390,7 +390,7 @@ def test_cli_blank_compare_ocr_and_gui(
         assert len(doc.pages) == 1
 
     ocr_out = tmp_path / "ocr.pdf"
-    with patch("manipdf.cli.main.advanced.ocr_pdf") as mock_ocr:
+    with patch("manipdf.core.advanced.ocr_pdf") as mock_ocr:
         res_ocr = runner.invoke(
             app, ["ocr", str(sample_pdf), "--lang", "deu", "-o", str(ocr_out)]
         )
@@ -398,7 +398,7 @@ def test_cli_blank_compare_ocr_and_gui(
         mock_ocr.assert_called_once_with(sample_pdf, ocr_out, "deu")
 
     with patch(
-        "manipdf.cli.main.advanced.ocr_pdf",
+        "manipdf.core.advanced.ocr_pdf",
         side_effect=RuntimeError("tesseract missing"),
     ):
         res_ocr_err = runner.invoke(app, ["ocr", str(sample_pdf), "-o", str(ocr_out)])
