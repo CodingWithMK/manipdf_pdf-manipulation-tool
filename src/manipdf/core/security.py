@@ -41,4 +41,4 @@ def add_watermark_text(
         canvas.setFillAlpha(opacity)
         canvas.drawCentredString(0, 0, text)
 
-    stamp(input_path, output_path, draw)
+    stamp(input_path, output_path, draw, reusable=True)
