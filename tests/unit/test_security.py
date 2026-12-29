@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from pypdf import PdfReader
 
 from manipdf.core.security import (
@@ -61,10 +62,13 @@ def test_redact_text_found_and_not_found(sample_pdf: Path, tmp_path: Path) -> No
         assert "Page 1" in doc.pages[0].extract_text()
 
     output_zero = tmp_path / "redacted_none.pdf"
-    zero_count = redact_text(sample_pdf, "NONEXISTENT_TOKEN", output_zero)
-    assert zero_count == 0
-    with PdfReader(output_zero) as doc:
-        assert len(doc.pages) == 3
+    with pytest.raises(ValueError, match="No matches"):
+        redact_text(sample_pdf, "NONEXISTENT_TOKEN", output_zero)
+    assert not output_zero.exists()
+    output_zero.write_bytes(b"existing")
+    with pytest.raises(ValueError, match="No matches"):
+        redact_text(sample_pdf, "NONEXISTENT_TOKEN", output_zero)
+    assert output_zero.read_bytes() == b"existing"
 
 
 def test_add_watermark_text_default_and_custom(
@@ -81,7 +85,12 @@ def test_add_watermark_text_default_and_custom(
             assert "CONFIDENTIAL" in page.extract_text()
 
 
-def test_redaction_after_replacement_masks_pixels(tmp_path: Path) -> None:
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("edit", [False, True])
+@pytest.mark.parametrize("stamp", [False, True])
+def test_redaction_after_replacement_masks_pixels(
+    tmp_path: Path, rotation: int, edit: bool, stamp: bool
+) -> None:
     from reportlab.pdfgen.canvas import Canvas
 
     from manipdf.core.modification import find_replace_text
@@ -92,12 +101,29 @@ def test_redaction_after_replacement_masks_pixels(tmp_path: Path) -> None:
     canvas = Canvas(str(source), pagesize=(240, 100))
     canvas.drawString(10, 60, "Sample Rust. Replace")
     canvas.save()
-    assert find_replace_text(source, "Replace", "New", edited) == 1
+    from manipdf.core.organization import rotate_pages
+
+    rotated = tmp_path / "rotated.pdf"
+    rotate_pages(source, {0: rotation}, rotated)
+    if stamp:
+        from manipdf.core.modification import add_page_numbers
+
+        numbered = tmp_path / "numbered.pdf"
+        add_page_numbers(rotated, numbered, margin_bottom=4)
+        rotated = numbered
+    if edit:
+        assert find_replace_text(rotated, "Replace", "New", edited) == 1
+    else:
+        edited = rotated
     assert redact_text(edited, "Rust", output) == 1
     page = PdfReader(output).pages[0]
     assert "Rust" not in page.extract_text()
-    assert "New" in page.extract_text()
+    assert page.rotation == rotation
+    assert (float(page.mediabox.width), float(page.mediabox.height)) == (240, 100)
+    assert ("New" if edit else "Replace") in page.extract_text()
     # Original ink bounds in PDF points projected onto the 300 dpi image.
+    if edit:
+        assert redact_text(output, "New", tmp_path / "again.pdf") == 1
     image = page.images[0].image
     region = image.crop(tuple(round(value * 300 / 72) for value in (55, 32, 77, 40)))
     assert region.convert("L").getextrema() == (0, 0)

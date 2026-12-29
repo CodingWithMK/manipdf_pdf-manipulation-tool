@@ -408,3 +408,13 @@ def test_cli_blank_compare_ocr_and_gui(
         res_gui = runner.invoke(app, ["gui"])
         assert res_gui.exit_code == 0
         mock_gui_main.assert_called_once()
+
+
+def test_redact_missing_text(sample_pdf: Path, tmp_path: Path) -> None:
+    target = tmp_path / "redact.pdf"
+    result = runner.invoke(
+        app, ["redact", str(sample_pdf), "-t", "absent", "-o", str(target)]
+    )
+    assert result.exit_code == 1
+    assert "No matches" in result.stderr
+    assert not target.exists()

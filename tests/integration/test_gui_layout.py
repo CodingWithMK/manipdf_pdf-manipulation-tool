@@ -290,3 +290,34 @@ def test_page_action_tab_reads_indices_input(
     ):
         delete_tab.run()
         mock_dialog.assert_called_once()
+
+
+def test_missing_redaction_shows_error(
+    qapp: QApplication, sample_pdf: Path, tmp_path: Path
+) -> None:
+    from time import monotonic, sleep
+
+    from manipdf.gui.main import BasePanel
+
+    panel = BasePanel("Test", "Test")
+    tab = PageActionTab(panel, "redact")
+    tab.file_path = sample_pdf
+    tab.indices_input.setText("absent")
+    output = tmp_path / "existing.pdf"
+    output.write_bytes(b"existing")
+    with (
+        patch(
+            "manipdf.gui.main.QFileDialog.getSaveFileName",
+            return_value=(str(output), ""),
+        ),
+        patch.object(panel, "show_toast") as toast,
+    ):
+        tab.run()
+        deadline = monotonic() + 15
+        while tab._is_busy and monotonic() < deadline:
+            qapp.processEvents()
+            sleep(0.005)
+        assert not tab._is_busy
+        assert "No matches" in toast.call_args.args[0]
+        assert toast.call_args.args[1] == "error"
+        assert output.read_bytes() == b"existing"

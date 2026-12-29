@@ -354,7 +354,11 @@ def redact(
         raise typer.Exit(code=1)
 
     with console.status("[bold green]Redacting text..."):
-        count = security.redact_text(input_path, text, output)
+        try:
+            count = security.redact_text(input_path, text, output)
+        except ValueError as exc:
+            typer.echo(str(exc),err=True)
+            raise typer.Exit(code=1) from exc
     msg = (
         f"[bold green]Redacted {count} matches. "
         f"Saved to {output}[/bold green]"
