@@ -18,6 +18,9 @@ manipdf.egg-info/
 
 # Bundled runtime payloads
 vendor/
+benchmark-results/
+# Private test inputs placed at the repository root
+/*.pdf
 
 # docs
 docs/images/
