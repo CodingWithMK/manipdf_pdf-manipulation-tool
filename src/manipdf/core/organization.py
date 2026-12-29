@@ -3,6 +3,13 @@
 from pathlib import Path
 
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+from pypdf.generic import (
+    BooleanObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+)
 
 from .render import copy_pages, rotate_document
 
@@ -128,9 +135,65 @@ def nup_pdf(input_path: Path, rows: int, cols: int, output_path: Path) -> None:
     writer.write(output_path)
 
 
-def _overlay(base: Path, other: Path, output: Path, *, pairwise: bool) -> None:
+def _layer(writer: PdfWriter, source: PageObject, opacity: float) -> PageObject:
+    """Composite once per page so opaque backgrounds cannot hide the base."""
+    if source.rotation:
+        source.transfer_rotation_to_content()
+    box = source.cropbox
+    layer = PageObject.create_blank_page(width=box.width, height=box.height)
+    layer.cropbox = box
+    layer.mediabox = box
+    content = source.get_contents()
+    if content is None:
+        return layer
+    form = DecodedStreamObject()
+    form.set_data(content.get_data())
+    form.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/BBox"): box,
+            NameObject("/Resources"): source.get("/Resources", DictionaryObject()),
+            NameObject("/Group"): DictionaryObject(
+                {
+                    NameObject("/S"): NameObject("/Transparency"),
+                    NameObject("/I"): BooleanObject(True),
+                }
+            ),
+        }
+    )
+    alpha = DictionaryObject(
+        {
+            NameObject("/ca"): FloatObject(opacity),
+            NameObject("/CA"): FloatObject(opacity),
+        }
+    )
+    layer[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/XObject"): DictionaryObject(
+                {
+                    NameObject("/Stamp"): writer._add_object(
+                        form.flate_encode().clone(writer)
+                    )
+                }
+            ),
+            NameObject("/ExtGState"): DictionaryObject({NameObject("/Blend"): alpha}),
+        }
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"q /Blend gs /Stamp Do Q")
+    layer[NameObject("/Contents")] = stream
+    return layer
+
+
+def _overlay(
+    base: Path, other: Path, output: Path, *, pairwise: bool, opacity: float = 0.5
+) -> None:
+    if not 0 < opacity <= 1:
+        raise ValueError("Opacity must be greater than zero and at most one.")
     writer = PdfWriter()
     stamps = PdfReader(other).pages
+    shared = None if pairwise else _layer(writer, stamps[0], opacity)
     for i, page in enumerate(PdfReader(base).pages):
         if pairwise and i >= len(stamps):
             break
@@ -140,7 +203,7 @@ def _overlay(base: Path, other: Path, output: Path, *, pairwise: bool) -> None:
         box = target.cropbox
         _place(
             target,
-            stamps[i if pairwise else 0],
+            shared if shared is not None else _layer(writer, stamps[i], opacity),
             box.left,
             box.bottom,
             box.width,
@@ -149,5 +212,7 @@ def _overlay(base: Path, other: Path, output: Path, *, pairwise: bool) -> None:
     writer.write(output)
 
 
-def overlay_pdf(input_path: Path, overlay_path: Path, output_path: Path) -> None:
-    _overlay(input_path, overlay_path, output_path, pairwise=False)
+def overlay_pdf(
+    input_path: Path, overlay_path: Path, output_path: Path, opacity: float = 0.35
+) -> None:
+    _overlay(input_path, overlay_path, output_path, pairwise=False, opacity=opacity)
