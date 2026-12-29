@@ -194,7 +194,9 @@ def test_spinbox_width_constraints(qapp: QApplication) -> None:
     assert blank_spins[0].width() <= 200
 
     all_spins = window.findChildren(QSpinBox)
-    assert len(all_spins) == 3
+    assert len(all_spins) == 4
+    opacity = _get_tab_by_name(window, 0, "Overlay").findChild(QSpinBox)
+    assert (opacity.minimum(), opacity.value(), opacity.maximum()) == (1, 35, 100)
     assert all(spin.maximumWidth() <= 200 for spin in all_spins)
 
 
