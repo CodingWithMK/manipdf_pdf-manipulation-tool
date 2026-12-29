@@ -1384,6 +1384,12 @@ class OrganizationPanel(BasePanel):
         ovl.main_drop_zone = dz1  # type: ignore[attr-defined]
         ovl.overlay_drop_zone = dz2  # type: ignore[attr-defined]
 
+        blend = QSpinBox()
+        blend.setRange(1, 100)
+        blend.setValue(35)
+        blend.setSuffix("%")
+        blend.setMaximumWidth(110)
+        ovl.content_layout.addWidget(_create_field_group("First page opacity", blend))
         btn_ovl = QPushButton("Overlay PDFs")
         btn_ovl.setObjectName("PrimaryButton")
         btn_ovl.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1424,6 +1430,7 @@ class OrganizationPanel(BasePanel):
                     ovl.main,  # type: ignore[attr-defined]
                     ovl.ovl,  # type: ignore[attr-defined]
                     Path(out),
+                    blend.value() / 100,
                     gui_context={"out": out},
                 )
 
@@ -1563,6 +1570,10 @@ class SecurityPanel(BasePanel):
         wm.content_layout.addWidget(dz_w)
         txt = _configure_text_input(QLineEdit(), placeholder="Enter watermark text...")
         wm.content_layout.addWidget(_create_field_group("Watermark Text:", txt))
+        placement = QComboBox()
+        placement.addItems(["Diagonal", "Bottom", "Center", "Top"])
+        placement.setMaximumWidth(160)
+        wm.content_layout.addWidget(_create_field_group("Position", placement))
         btn_w = QPushButton("Add Watermark")
         btn_w.setObjectName("PrimaryButton")
         btn_w.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1597,6 +1608,10 @@ class SecurityPanel(BasePanel):
                     wm.path,  # type: ignore[attr-defined]
                     txt.text(),
                     Path(out),
+                    0.5,
+                    0,
+                    0,
+                    placement.currentText().lower(),
                     gui_context={"out": out},
                 )
 

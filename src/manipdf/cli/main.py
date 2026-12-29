@@ -269,8 +269,9 @@ def overlay(
         ..., help="Overlay PDF file (watermark/stamp)."
     ),
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
+    opacity: float = typer.Option(0.35, min=0.01, max=1.0),
 ) -> None:
-    """Overlay one PDF onto another."""
+    """Blend the first stamp page over every base page."""
     from manipdf.core import organization
 
     if not input_path.exists():
@@ -285,7 +286,7 @@ def overlay(
         raise typer.Exit(code=1)
 
     with console.status("[bold green]Overlaying PDFs..."):
-        organization.overlay_pdf(input_path, overlay_path, output)
+        organization.overlay_pdf(input_path, overlay_path, output, opacity)
     console.print(f"[bold green]Overlay complete. Saved to {output}[/bold green]")
 
 
@@ -357,12 +358,9 @@ def redact(
         try:
             count = security.redact_text(input_path, text, output)
         except ValueError as exc:
-            typer.echo(str(exc),err=True)
+            typer.echo(str(exc), err=True)
             raise typer.Exit(code=1) from exc
-    msg = (
-        f"[bold green]Redacted {count} matches. "
-        f"Saved to {output}[/bold green]"
-    )
+    msg = f"[bold green]Redacted {count} matches. Saved to {output}[/bold green]"
     console.print(msg)
 
 
@@ -371,6 +369,10 @@ def watermark(
     input_path: Path = typer.Argument(..., help="Input PDF file."),
     text: str = typer.Option(..., "--text", "-t", help="Watermark text."),
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
+    position: str = typer.Option("diagonal", help="diagonal, bottom, center or top"),
+    opacity: float = typer.Option(0.5, min=0.01, max=1.0),
+    size: int = typer.Option(0, min=0),
+    angle: int = typer.Option(0),
 ) -> None:
     """Add a text watermark to every page."""
     from manipdf.core import security
@@ -381,7 +383,11 @@ def watermark(
         )
         raise typer.Exit(code=1)
 
-    security.add_watermark_text(input_path, text, output)
+    if position not in ("diagonal", "top", "center", "bottom"):
+        raise typer.BadParameter("Choose diagonal, bottom, center or top")
+    security.add_watermark_text(
+        input_path, text, output, opacity, size, angle, position
+    )
     console.print(f"[bold green]Watermarked PDF saved to {output}[/bold green]")
 
 
