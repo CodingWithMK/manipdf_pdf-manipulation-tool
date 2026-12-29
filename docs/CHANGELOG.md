@@ -3,6 +3,62 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- Phase 3 builds the Windows GUI and CLI launchers in one PyInstaller
+  `--onedir` folder. Both use the same runtime and ManiPDF logo. Keep the
+  folder together. Native installation and PATH registration are still planned.
+- Added bundled-first discovery and vendor staging for optional tools such as
+  Tesseract and LibreOffice, with system installations as a fallback.
+- Added Windows CI checks for source, wheel, launcher and frozen builds,
+  including runtime parity, plugin selection and redistribution notices.
+- Added [real PDF benchmarks](../benchmarks/README.md) for Core, CLI and GUI.
+  Quick, benchmark and stress modes cover individual operations and workflows.
+  Each run keeps named PDFs and one HTML report with embedded comparisons,
+  timings and unavailable features. Keep these private. The report includes
+  original content and the password for the encrypted example.
+- Added a three-way engine comparison, [performance measurements](PDF_ENGINE_OPTIMIZED.md),
+  a repository review, study guides and maintainer guidance on licensing and
+  performance regression testing.
+
+### Changed
+
+- Replaced PyMuPDF with pypdf, PDFium via pypdfium2 and ReportLab. Original
+  ManiPDF code is MIT-licensed. Qt, PySide6, fonts and other dependencies
+  retain their [separate terms](../THIRD_PARTY_NOTICES.md).
+- Reduced startup work through deferred imports. Extract renders a bounded
+  preview window and discards stale results. Eligible page imports and rotations
+  use PDFium with a pypdf fallback. Identical stamps are reused.
+- Watermarks now default to a fitted diagonal with multiply blending.
+  The GUI offers placement choices. CLI options control position, size,
+  opacity and angle.
+- Overlay repeats the first stamp at 35% opacity by default. Set
+  `--opacity 1` for full strength. Compare blends corresponding pages at 50%
+  through the shorter input.
+- Editing and redaction rebuild affected pages at 300 DPI. Unaffected pages
+  avoid rasterization. Rebuilt pages can lose original vector detail.
+
+### Fixed
+
+- Redaction stops with an error when no text matches and writes no new PDF.
+  Rotation is preserved and masks extend past the matched bounds to cover
+  residual glyph edges observed after editing.
+- Restored visible replacement text, aligned its baseline and preserved
+  Turkish characters and word spacing in tested documents. Bundled Bitstream
+  Vera also supplies readable text for offscreen GUI benchmark captures.
+
+### Known issues
+
+- Edits can change typeface, size and weight. Extracted replacement text can
+  appear at the end of the page, including after subsequent redaction.
+- Fixed footer placement can overlap captions and dense text. Check page
+  numbers before distributing a document.
+- Compare can duplicate searchable text and does not highlight differences.
+  Overlay can repeat unwanted content from a full-page stamp on every page.
+  See the [visual fidelity follow-up](plans/VISUAL-FIDELITY.md).
+
 ## [0.2.1] - 2026-12-08
 
 ### Added
