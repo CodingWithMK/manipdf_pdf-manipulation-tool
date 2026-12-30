@@ -38,6 +38,7 @@ TABS = {
     "number": "Page Numbers",
     "to-pdf": "Images to PDF",
     "from-pdf": "PDF to Images",
+    "images": "PDF to Images",
     "ocr": "OCR",
     "wrong-password": "Decrypt",
     "no-match": "Redact",
@@ -129,6 +130,8 @@ def execute(job):
                     values[op] = values["extract"]
                 for field, value in zip(fields, values.get(op, []), strict=False):
                     field.setText(value)
+                if op == "images":
+                    tab.findChild(QComboBox).setCurrentText("Extract all images")
                 if op == "rotate":
                     tab.findChild(QComboBox).setCurrentText(str(job.case.angle))
                 toast.reset_mock()

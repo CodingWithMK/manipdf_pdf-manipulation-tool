@@ -28,9 +28,7 @@ def scenarios(info, suite):
     yield Case(
         "images",
         "images",
-        skip="No GUI image extraction"
-        if suite == "gui"
-        else ("" if info.images else "No embedded images"),
+        skip="" if info.images else "No embedded images",
     )
     yield Case(
         "ocr",
