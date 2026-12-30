@@ -272,7 +272,7 @@ def test_cli_number_edit_text_and_compress(sample_pdf: Path, tmp_path: Path) -> 
     res_num = runner.invoke(app, ["number", str(sample_pdf), "-o", str(numbered)])
     assert res_num.exit_code == 0
     with PdfReader(numbered) as doc:
-        assert "Page 1 of 3" in doc.pages[0].extract_text()
+        assert doc.pages[0].extract_text().strip().splitlines()[-1] == "1"
 
     edited = tmp_path / "cli_edited.pdf"
     res_edit = runner.invoke(

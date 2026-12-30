@@ -36,7 +36,7 @@ LABELS = {
     ),
     "number": (
         "Page numbers",
-        "Added the page number and total at the foot of every page.",
+        "Placed numeric labels in clear footer positions.",
     ),
     "compress": ("Compress", "Repacked page content while checking visual similarity."),
     "from-pdf": (

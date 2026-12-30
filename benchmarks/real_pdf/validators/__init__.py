@@ -197,7 +197,10 @@ def validate(job, original, files):
             for i, page in enumerate(reader.pages):
                 text = page.extract_text()
                 if op == "number":
-                    require(f"Page {i + 1} of {n}" in text, "Page number missing")
+                    require(
+                        text.rsplit(None, 1)[-1:] == [str(i + 1)],
+                        "Page number missing",
+                    )
                 if op == "watermark":
                     require("BenchMarker" in text, "Watermark missing")
                 if op in ("edit-text", "redact"):

@@ -1,10 +1,12 @@
 from collections.abc import Callable
+from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen.canvas import Canvas
 
+from .render import document
 from .text_edits import rewrite_matches
 
 
@@ -52,17 +54,44 @@ def stamp(
 def add_page_numbers(
     input_path: Path,
     output_path: Path,
-    text_format: str = "Page {page} of {total}",
+    text_format: str = "{page}",
     fontsize: int = 10,
     margin_bottom: int = 20,
 ) -> None:
-    def draw(canvas: Canvas, index: int, total: int, w: float, h: float) -> None:
-        canvas.setFont("Helvetica", fontsize)
-        canvas.drawCentredString(
-            w / 2, margin_bottom, text_format.format(page=index, total=total)
-        )
+    if fontsize <= 0 or margin_bottom < 0:
+        raise ValueError("Invalid page number size or margin.")
 
-    stamp(input_path, output_path, draw)
+    def draw(canvas: Canvas, index: int, total: int, w: float, h: float) -> None:
+        label = text_format.format(page=index, total=total)
+        canvas.setFont("Helvetica", fontsize)
+        half = canvas.stringWidth(label) / 2 + 3
+        inset = max(30.0, half + 6)
+        # Render only the displayed footer. This includes scanned captions and rules.
+        with closing(doc[index - 1]) as page:
+            crop = (0, 0, 0, max(0.0, page.get_height() - margin_bottom - fontsize - 4))
+            with closing(
+                page.render(scale=2, crop=crop, grayscale=True, draw_annots=True)
+            ) as bitmap:
+                strip = bitmap.to_pil()
+                for x in (w / 2, w - inset, inset):
+                    for y in (margin_bottom, min(12, margin_bottom)):
+                        left, right = x - half, x + half
+                        bottom, top = y - fontsize * 0.25 - 1, y + fontsize + 2
+                        if left < 0 or right > w or bottom < 0 or top > h:
+                            continue
+                        bounds = (
+                            int(left * 2),
+                            strip.height - int(top * 2) - 1,
+                            int(right * 2) + 1,
+                            strip.height - int(bottom * 2),
+                        )
+                        if strip.crop(bounds).getextrema()[0] >= 235:
+                            canvas.drawCentredString(x, y, label)
+                            return
+        raise ValueError(f"No clear footer for page {index}.")
+
+    with document(input_path) as doc:
+        stamp(input_path, output_path, draw)
 
 
 def compress_pdf(input_path: Path, output_path: Path) -> None:

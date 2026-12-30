@@ -1693,7 +1693,7 @@ class ModificationPanel(BasePanel):
         dz_p = FileDropZone(multiple=False)
         pn.content_layout.addWidget(dz_p)
         fmt = _configure_text_input(QLineEdit())
-        fmt.setText("Page {page} of {total}")
+        fmt.setText("{page}")
         pn.content_layout.addWidget(_create_field_group("Format:", fmt))
         btn_p = QPushButton("Add Page Numbers")
         btn_p.setObjectName("PrimaryButton")

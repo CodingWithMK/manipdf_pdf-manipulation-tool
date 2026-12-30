@@ -18,9 +18,9 @@ def test_add_page_numbers_default_and_custom(sample_pdf: Path, tmp_path: Path) -
     add_page_numbers(sample_pdf, output)
     assert output.exists()
     with PdfReader(output) as doc:
-        assert "Page 1 of 3" in doc.pages[0].extract_text()
-        assert "Page 2 of 3" in doc.pages[1].extract_text()
-        assert "Page 3 of 3" in doc.pages[2].extract_text()
+        assert doc.pages[0].extract_text().strip().splitlines()[-1] == "1"
+        assert doc.pages[1].extract_text().strip().splitlines()[-1] == "2"
+        assert doc.pages[2].extract_text().strip().splitlines()[-1] == "3"
 
     custom_output = tmp_path / "numbered_custom.pdf"
     add_page_numbers(
@@ -58,3 +58,43 @@ def test_find_replace_text_match_and_no_match(sample_pdf: Path, tmp_path: Path) 
     assert find_replace_text(sample_pdf, "MissingPhrase", "X", no_match_out) == 0
     with PdfReader(no_match_out) as doc:
         assert "Page 1" in doc.pages[0].extract_text()
+
+
+def test_occupied_footer_preserves_destination(tmp_path: Path) -> None:
+    import pytest
+    from reportlab.pdfgen.canvas import Canvas
+
+    source = tmp_path / "occupied.pdf"
+    target = tmp_path / "output.pdf"
+    target.write_bytes(b"existing")
+    canvas = Canvas(str(source), pagesize=(200, 100))
+    canvas.showPage()
+    canvas.rect(0, 0, 200, 50, fill=1)
+    canvas.save()
+    with pytest.raises(ValueError, match="footer for page 2"):
+        add_page_numbers(source, target)
+    assert target.read_bytes() == b"existing"
+
+
+def test_number_avoids_caption_in_rotated_crop(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+    from reportlab.pdfgen.canvas import Canvas
+
+    from manipdf.core.render import document, render_image
+
+    source = tmp_path / "cropped.pdf"
+    target = tmp_path / "output.pdf"
+    canvas = Canvas(str(source), pagesize=(140, 240))
+    canvas.rect(80, 85, 40, 70, fill=1)
+    canvas.save()
+    writer = PdfWriter(clone_from=source)
+    page = writer.pages[0]
+    page.cropbox.lower_left = (20, 20)
+    page.cropbox.upper_right = (120, 220)
+    page.rotate(90)
+    writer.write(tmp_path / "rotated.pdf")
+    add_page_numbers(tmp_path / "rotated.pdf", target)
+    with document(target) as doc:
+        image = render_image(doc[0], 2).convert("L")
+        assert image.size == (400, 200)
+        assert image.crop((320, 140, 360, 170)).getextrema()[0] < 100

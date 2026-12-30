@@ -129,7 +129,7 @@ def test_e2e_security_and_modification_pipeline(rust_pdf: Path, tmp_path: Path) 
         assert len(doc.pages) == 3
         first_page_text = doc.pages[0].extract_text()
         assert "E2E VERIFIED" in first_page_text
-        assert "Page 1 of 3" in first_page_text
+        assert "1" in first_page_text.splitlines()
         assert "ManiPDF" in first_page_text
         assert "Obsidian" not in doc.pages[0].extract_text()
         assert "Rust" not in doc.pages[0].extract_text()
