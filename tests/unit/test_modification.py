@@ -98,3 +98,52 @@ def test_number_avoids_caption_in_rotated_crop(tmp_path: Path) -> None:
         image = render_image(doc[0], 2).convert("L")
         assert image.size == (400, 200)
         assert image.crop((320, 140, 360, 170)).getextrema()[0] < 100
+
+
+def test_replace_inline_preserves_punctuation_and_order(tmp_path: Path) -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    from manipdf.core.render import document
+
+    source = tmp_path / "source.pdf"
+    target = tmp_path / "edit.pdf"
+    canvas = Canvas(str(source))
+    canvas.drawString(20, 500, "Alpha Smith, Beta Smith.")
+    canvas.drawString(20, 460, "Next line")
+    canvas.save()
+    assert find_replace_text(source, "Smith", "Jones", target) == 2
+    expected = "Alpha Jones, Beta Jones. Next line".split()
+    assert PdfReader(target).pages[0].extract_text().split() == expected
+    with document(target) as doc:
+        page = doc[0]
+        assert page.get_textpage().get_text_bounded().split() == expected
+
+
+def test_edit_preserves_vector_font_and_suffix(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen.canvas import Canvas
+
+    source = tmp_path / "source.pdf"
+    target = tmp_path / "edit.pdf"
+    canvas = Canvas(str(source))
+    canvas.setFont("Times-Bold", 18)
+    canvas.drawString(20, 500, "Smith, Alpha")
+    canvas.save()
+    writer = PdfWriter(clone_from=source)
+    font = writer.pages[0]["/Resources"]["/Font"]["/F2"]
+    font[NameObject("/FirstChar")] = NumberObject(32)
+    font[NameObject("/LastChar")] = NumberObject(126)
+    font[NameObject("/Widths")] = ArrayObject(
+        NumberObject(stringWidth(chr(i), "Times-Bold", 1000)) for i in range(32, 127)
+    )
+    font[NameObject("/FontDescriptor")] = DictionaryObject(
+        {NameObject("/FontName"): NameObject("/Times-Bold")}
+    )
+    writer.write(tmp_path / "widths.pdf")
+    assert find_replace_text(tmp_path / "widths.pdf", "Smith", "Jones", target) == 1
+    page = PdfReader(target).pages[0]
+    assert page.extract_text().strip() == "Jones, Alpha"
+    assert len(page.images) == 0
+    assert b"/F2 18 Tf" in page.get_contents().get_data()

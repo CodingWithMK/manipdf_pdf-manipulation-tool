@@ -1,4 +1,4 @@
-"""Rebuild affected pages from masked pixels, without original streams."""
+"""Edit supported text runs in place. Always rebuild redactions from masked pixels."""
 
 import zlib
 from contextlib import closing
@@ -10,11 +10,20 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from PIL import ImageDraw
 from pypdf import PageObject, PdfReader, PdfWriter
-from pypdf.generic import DictionaryObject, NameObject, NumberObject, StreamObject
+from pypdf.generic import (
+    ArrayObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+    StreamObject,
+    TextStringObject,
+)
 from pypdfium2.raw import FPDFText_GetCharAngle, FPDFText_GetCharOrigin
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
+from reportlab.pdfgen.textobject import PDFTextObject
 
 from .render import document
 
@@ -47,12 +56,14 @@ def _rebuild(
         pos = bitmap.get_posconv(page)
         image = bitmap.to_pil().convert("RGB")
         draw = ImageDraw.Draw(image)
-        labels = []
+        # Paint the background first so visible edits can follow reading order.
+        canvas.addLiteral(f"q {w:.6f} 0 0 {h:.6f} 0 0 cm /Masked Do Q")
+        obj = canvas.beginText()
         cursor = 0
         text.count_rects()
         for start, length in matches:
             if start > cursor:
-                _search_layer(canvas, text, cursor, start - cursor, pos, h)
+                _search_layer(canvas, obj, text, cursor, start - cursor, pos, h)
             cursor = start + length
             n = text.count_rects(start, length)
             if n <= 0:
@@ -82,16 +93,24 @@ def _rebuild(
                         _, by = pos.to_bitmap(px.value, py.value)
                         if top <= by <= bottom:
                             baseline = h - by / SCALE
-                    labels.append(
-                        (
-                            left / SCALE,
-                            baseline,
-                            (right - left) / SCALE,
-                            (bottom - top) / SCALE,
-                        )
+                    size = min(
+                        (bottom - top) / SCALE,
+                        (right - left)
+                        / SCALE
+                        / max(0.01, canvas.stringWidth(replacement, FONT, 1)),
                     )
+                    if size <= 0:
+                        raise ValueError("Replacement has no visible area.")
+                    obj.setTextRenderMode(0)
+                    obj.setTextOrigin(left / SCALE, baseline)
+                    obj.setFont(FONT, size)
+                    obj.textOut(replacement)
         if cursor < text.count_chars():
-            _search_layer(canvas, text, cursor, text.count_chars() - cursor, pos, h)
+            _search_layer(
+                canvas, obj, text, cursor, text.count_chars() - cursor, pos, h
+            )
+        obj.setTextRenderMode(0)
+        canvas.drawText(obj)
         # Only use grayscale when every pixel is neutral. Avoid ASCII85 and
         # ReportLab's extra full-image hash for a single-use background.
         colors = image.getcolors(256)
@@ -113,18 +132,7 @@ def _rebuild(
                 ),
             }
         )
-        canvas.addLiteral(f"q {w:.6f} 0 0 {h:.6f} 0 0 cm /Masked Do Q")
         image.close()
-    if replacement:
-        for x, y, width, height in labels:
-            size = min(
-                height,
-                width / max(0.01, canvas.stringWidth(replacement, FONT, 1)),
-            )
-            if size <= 0:
-                raise ValueError("Replacement has no visible area.")
-            canvas.setFont(FONT, size)
-            canvas.drawString(x, y, replacement)
     canvas.save()
     data.seek(0)
     result = PdfReader(data).pages[0]
@@ -138,6 +146,7 @@ def _rebuild(
 
 def _search_layer(
     canvas: Canvas,
+    obj: PDFTextObject,
     text: pdfium.PdfTextPage,
     start: int,
     count: int,
@@ -146,7 +155,6 @@ def _search_layer(
 ) -> None:
     # Keep each word together so mixed writing directions cannot make
     # PDFium interpret separate glyph objects as separate lines.
-    obj = canvas.beginText()
     obj.setTextRenderMode(3)
     word = ""
     turn = 0
@@ -198,9 +206,102 @@ def _search_layer(
     emit()
     # PDF text state survives ET. Do not stretch later visible replacements.
     obj.setHorizScale(100)
-    canvas.saveState()
-    canvas.drawText(obj)
-    canvas.restoreState()
+
+
+def _edit_runs(page: PageObject, term: str, replacement: str, count: int) -> bool:
+    """Fit a replacement to an isolated WinAnsi run without moving its suffix."""
+    if not (term + replacement).isascii() or not replacement.isprintable():
+        return False
+    stream = page.get_contents()
+    if stream is None:
+        return False
+    resources = page.get("/Resources")
+    if resources is None:
+        return False
+    fonts = resources.get_object().get("/Font")
+    if fonts is None:
+        return False
+    operations = []
+    font_name = None
+    edited = 0
+    unsupported = False
+    stack: list[tuple[bool, str | None]] = []
+    for args, op in stream.operations:
+        if op == b"q":
+            stack.append((unsupported, font_name))
+        elif op == b"Q":
+            if not stack:
+                return False
+            unsupported, font_name = stack.pop()
+        elif op in (b"Tz", b"Tc", b"Tw", b"Tr", b'"'):
+            unsupported = True
+        if op == b"Tf":
+            font_name = args[0]
+        if op not in (b"TJ", b"Tj") or font_name is None:
+            operations.append((args, op))
+            continue
+        parts = args[0] if op == b"TJ" else args
+        run = "".join(x for x in parts if isinstance(x, str))
+        if not run.lower().startswith(term.lower()):
+            operations.append((args, op))
+            continue
+        if unsupported:
+            return False
+        font = fonts.get_object()[font_name]
+        if (
+            font.get("/Encoding") != "/WinAnsiEncoding"
+            or "/ToUnicode" in font
+            or "/Widths" not in font
+            or "/FirstChar" not in font
+            or not run.isascii()
+            or any(isinstance(x, bytes) for x in parts)
+        ):
+            return False
+        descriptor = font.get("/FontDescriptor")
+        if not descriptor or any(
+            k in descriptor.get_object()
+            for k in ("/FontFile", "/FontFile2", "/FontFile3")
+        ):
+            return False
+        widths = font["/Widths"]
+        first = int(font["/FirstChar"])
+        if any(
+            not 0 <= ord(c) - first < len(widths) or widths[ord(c) - first] <= 0
+            for c in term + replacement + run[: len(term)]
+        ):
+            return False
+        remaining = len(term)
+        advance = 0.0
+        suffix = ArrayObject()
+        for part in parts:
+            if remaining == 0:
+                suffix.append(part)
+            elif isinstance(part, str):
+                chunk = part[:remaining]
+                advance += sum(widths[ord(c) - first] for c in chunk)
+                remaining -= len(chunk)
+                if len(chunk) < len(part):
+                    suffix.append(TextStringObject(part[len(chunk) :]))
+            else:
+                advance -= float(part)
+        scale = 100 * advance / sum(widths[ord(c) - first] for c in replacement)
+        if not 50 <= scale <= 200:
+            return False
+        operations.extend(
+            [
+                ([FloatObject(scale)], b"Tz"),
+                ([TextStringObject(replacement)], b"Tj"),
+                ([NumberObject(100)], b"Tz"),
+            ]
+        )
+        if suffix:
+            operations.append(([suffix], b"TJ"))
+        edited += 1
+    if edited != count:
+        return False
+    stream.operations = operations
+    page[NameObject("/Contents")] = stream
+    return True
 
 
 def rewrite_matches(
@@ -225,9 +326,16 @@ def rewrite_matches(
                         while hit := search.get_next():
                             matches.append(hit)
                     if matches:
-                        writer.add_page(
-                            _rebuild(page, text, matches, replacement).rotate(rotation)
-                        )
+                        if replacement and _edit_runs(
+                            original.pages[i], term, replacement, len(matches)
+                        ):
+                            writer.add_page(original.pages[i])
+                        else:
+                            writer.add_page(
+                                _rebuild(page, text, matches, replacement).rotate(
+                                    rotation
+                                )
+                            )
                         total += len(matches)
                     else:
                         writer.add_page(
