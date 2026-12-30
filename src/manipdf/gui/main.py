@@ -1955,7 +1955,7 @@ class AdvancedPanel(BasePanel):
         comp.parent_panel = self  # type: ignore[attr-defined]
         comp.content_layout.addWidget(
             _create_description_label(
-                "Compare two PDF documents and highlight visual differences."
+                "Mark changes in red on the first PDF through the shorter document."
             )
         )
         dz1 = FileDropZone(multiple=False, compact=True)

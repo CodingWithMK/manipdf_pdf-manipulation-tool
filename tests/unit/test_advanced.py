@@ -48,7 +48,14 @@ def test_compare_pdfs_equal_and_unequal_lengths(
         assert len(doc.pages) == 1
         text = doc.pages[0].extract_text()
         assert "Page 1" in text
-        assert "Another Page" in text
+        assert "Another Page" not in text
+        assert doc.pages[0].images
+
+    identical = tmp_path / "identical.pdf"
+    compare_pdfs(sample_pdf, sample_pdf, identical)
+    with PdfReader(identical) as doc:
+        assert doc.pages[0].extract_text().count("Page 1") == 1
+        assert not doc.pages[0].images
 
 
 def test_ocr_pdf_assembles_searchable_pages(sample_pdf: Path, tmp_path: Path) -> None:

@@ -2,10 +2,19 @@ import io
 from contextlib import closing
 from pathlib import Path
 
-from pypdf import PdfWriter
+from PIL import ImageChops, ImageOps
+from pypdf import PageObject, PdfReader, PdfWriter
+from pypdf.generic import (
+    BooleanObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    NumberObject,
+)
 from reportlab.lib import pagesizes
 
-from manipdf.core.organization import _overlay
+from manipdf.core.organization import _place
 from manipdf.core.render import document, render_image
 from manipdf.core.runtime import configure_ocr_runtime
 
@@ -74,5 +83,79 @@ def create_blank_pdf(output_path: Path, pages: int = 1, size: str = "a4") -> Non
 
 
 def compare_pdfs(path1: Path, path2: Path, output_path: Path) -> None:
-    """Overlay corresponding pages up to the shorter input length."""
-    _overlay(path1, path2, output_path, pairwise=True)
+    """Mark visible changes in red on the first PDF through the shorter input."""
+    writer = PdfWriter()
+    reader = PdfReader(path1)
+    with document(path1) as base, document(path2) as other:
+        for index in range(min(len(base), len(other))):
+            target = writer.add_page(reader.pages[index])
+            with closing(base[index]) as left, closing(other[index]) as right:
+                w, h = left.get_size()
+                # Bound memory on oversized sheets and normalize revision dimensions.
+                scale = min(2, 1800 / max(w, h))
+                with (
+                    render_image(left, scale) as a,
+                    render_image(
+                        right,
+                        min(w / right.get_width(), h / right.get_height()) * scale,
+                    ) as b,
+                ):
+                    aligned = (
+                        b
+                        if a.size == b.size
+                        else ImageOps.pad(b, a.size, color="white")
+                    )
+                    red, green, blue = ImageChops.difference(a, aligned).split()
+                    delta = ImageChops.lighter(red, ImageChops.lighter(green, blue))
+                    mask = delta.point(lambda value: 255 if value > 12 else 0, "1")
+            if not mask.getbbox():
+                continue
+            # A PDF stencil needs one bit per pixel. Zero bits paint the current color.
+            stencil = DecodedStreamObject()
+            stencil.set_data(ImageChops.invert(mask).tobytes())
+            stencil.update(
+                {
+                    NameObject("/Type"): NameObject("/XObject"),
+                    NameObject("/Subtype"): NameObject("/Image"),
+                    NameObject("/ImageMask"): BooleanObject(True),
+                    NameObject("/Width"): NumberObject(mask.width),
+                    NameObject("/Height"): NumberObject(mask.height),
+                    NameObject("/BitsPerComponent"): NumberObject(1),
+                }
+            )
+            layer = PageObject.create_blank_page(width=w, height=h)
+            alpha = DictionaryObject({NameObject("/ca"): FloatObject(2 / 3)})
+            layer[NameObject("/Resources")] = DictionaryObject(
+                {
+                    NameObject("/XObject"): DictionaryObject(
+                        {
+                            NameObject("/Diff"): writer._add_object(
+                                stencil.flate_encode()
+                            )
+                        }
+                    ),
+                    NameObject("/ExtGState"): DictionaryObject(
+                        {NameObject("/Highlight"): alpha}
+                    ),
+                }
+            )
+            stream = DecodedStreamObject()
+            stream.set_data(
+                (
+                    "q /Highlight gs 1 0.12549 0.12549 rg "
+                    f"{w:.6f} 0 0 {h:.6f} 0 0 cm /Diff Do Q"
+                ).encode("ascii")
+            )
+            layer[NameObject("/Contents")] = stream
+            if target.rotation:
+                target.transfer_rotation_to_content()
+            box = target.cropbox
+            _place(
+                target,
+                layer,
+                box.left,
+                box.bottom,
+                box.width,
+                box.height,
+            )
+    writer.write(output_path)

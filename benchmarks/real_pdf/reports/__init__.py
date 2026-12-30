@@ -91,7 +91,7 @@ LABELS = {
     ),
     "compare": (
         "Compare",
-        "Blended corresponding original and watermarked pages equally.",
+        "Highlighted visible changes in red on the original pages.",
     ),
     "overlay": (
         "Overlay",

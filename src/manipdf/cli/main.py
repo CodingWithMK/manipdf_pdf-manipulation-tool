@@ -590,7 +590,7 @@ def compare(
     pdf2: Path = typer.Argument(..., help="Second PDF."),
     output: Path = typer.Option(..., "--output", "-o", help="Output comparison PDF."),
 ) -> None:
-    """Compare two PDFs by overlaying them."""
+    """Mark visual changes in red on the first PDF up to the shorter length."""
     from manipdf.core import advanced
 
     if not pdf1.exists():

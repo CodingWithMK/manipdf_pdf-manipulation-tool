@@ -179,7 +179,19 @@ def test_e2e_conversions_nup_overlay_and_compare(
     assert res.returncode == 0, res.stderr
     with PdfReader(compared) as doc:
         assert len(doc.pages) == 2
-        assert "OVERLAY E2E" in doc.pages[0].extract_text()
+        assert "OVERLAY E2E" not in doc.pages[0].extract_text()
+        assert doc.pages[0].extract_text().count("Rust for Beginners") == 1
+    with PdfReader(overlaid) as doc:
+        assert "OVERLAY E2E" in doc.pages[1].extract_text()
+
+    from manipdf.core.render import document, render_image
+
+    with document(compared) as result:
+        image = render_image(result[0], 1)
+        red, green, _ = image.split()
+        from PIL import ImageChops
+
+        assert ImageChops.subtract(red, green).getextrema()[1] > 80
 
 
 def test_e2e_extract_separate_pages(rust_pdf: Path, tmp_path: Path) -> None:
