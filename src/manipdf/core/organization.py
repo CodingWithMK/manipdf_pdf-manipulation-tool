@@ -186,9 +186,14 @@ def _layer(writer: PdfWriter, source: PageObject, opacity: float) -> PageObject:
     return layer
 
 
-def _overlay(
-    base: Path, other: Path, output: Path, *, pairwise: bool, opacity: float = 0.5
+def overlay_pdf(
+    input_path: Path,
+    overlay_path: Path,
+    output_path: Path,
+    opacity: float = 0.35,
+    pairwise: bool = False,
 ) -> None:
+    base, other, output = input_path, overlay_path, output_path
     if not 0 < opacity <= 1:
         raise ValueError("Opacity must be greater than zero and at most one.")
     writer = PdfWriter()
@@ -196,7 +201,8 @@ def _overlay(
     shared = None if pairwise else _layer(writer, stamps[0], opacity)
     for i, page in enumerate(PdfReader(base).pages):
         if pairwise and i >= len(stamps):
-            break
+            writer.add_page(page)
+            continue
         target = writer.add_page(page)
         if target.rotation:
             target.transfer_rotation_to_content()
@@ -210,9 +216,3 @@ def _overlay(
             box.height,
         )
     writer.write(output)
-
-
-def overlay_pdf(
-    input_path: Path, overlay_path: Path, output_path: Path, opacity: float = 0.35
-) -> None:
-    _overlay(input_path, overlay_path, output_path, pairwise=False, opacity=opacity)

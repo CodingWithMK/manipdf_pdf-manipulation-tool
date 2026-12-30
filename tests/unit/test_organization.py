@@ -207,3 +207,22 @@ def test_catalog_and_annotation_fallback(sample_pdf: Path, tmp_path: Path) -> No
     assert not rotate_document(marked, {0: 90}, output)
     rotate_pages(marked, {0: 90}, output)
     assert PdfReader(output).outline[0].title == "Chapter"
+
+
+def test_pairwise_overlay_keeps_unmatched_base(
+    sample_pdf: Path, tmp_path: Path
+) -> None:
+    from reportlab.pdfgen.canvas import Canvas
+
+    stamp = tmp_path / "stamp.pdf"
+    out = tmp_path / "paired.pdf"
+    canvas = Canvas(str(stamp))
+    for text in ("Cover", "Body"):
+        canvas.drawString(20, 50, text)
+        canvas.showPage()
+    canvas.save()
+    overlay_pdf(sample_pdf, stamp, out, pairwise=True)
+    first, second, third = [p.extract_text() for p in PdfReader(out).pages]
+    assert "Cover" in first and "Body" not in first
+    assert "Body" in second and "Cover" not in second
+    assert third == PdfReader(sample_pdf).pages[2].extract_text()

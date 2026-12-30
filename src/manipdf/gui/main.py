@@ -1384,12 +1384,28 @@ class OrganizationPanel(BasePanel):
         ovl.main_drop_zone = dz1  # type: ignore[attr-defined]
         ovl.overlay_drop_zone = dz2  # type: ignore[attr-defined]
 
+        mapping = QComboBox()
+        mapping.addItems(["Repeat first stamp", "Match corresponding pages"])
+        preview = QLabel()
+        preview.setWordWrap(True)
+
+        def show_mapping(index: int) -> None:
+            preview.setText(
+                "Stamp 1 on every page, including any title text."
+                if index == 0 else
+                "Stamp 1 on page 1, stamp 2 on page 2. Extra base pages stay unchanged."
+            )
+
+        mapping.currentIndexChanged.connect(show_mapping)
+        show_mapping(0)
+        ovl.content_layout.addWidget(_create_field_group("Stamp pages", mapping))
+        ovl.content_layout.addWidget(preview)
         blend = QSpinBox()
         blend.setRange(1, 100)
         blend.setValue(35)
         blend.setSuffix("%")
         blend.setMaximumWidth(110)
-        ovl.content_layout.addWidget(_create_field_group("First page opacity", blend))
+        ovl.content_layout.addWidget(_create_field_group("Stamp opacity", blend))
         btn_ovl = QPushButton("Overlay PDFs")
         btn_ovl.setObjectName("PrimaryButton")
         btn_ovl.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1431,6 +1447,7 @@ class OrganizationPanel(BasePanel):
                     ovl.ovl,  # type: ignore[attr-defined]
                     Path(out),
                     blend.value() / 100,
+                    mapping.currentIndex() == 1,
                     gui_context={"out": out},
                 )
 

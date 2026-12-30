@@ -166,6 +166,12 @@ def test_file_drop_zone_height_constraints(qapp: QApplication) -> None:
         assert dz.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Fixed
 
     overlay_tab = _get_tab_by_name(window, 0, "Overlay")
+    mapping = overlay_tab.findChild(QComboBox)
+    assert mapping.currentText() == "Repeat first stamp"
+    mapping.setCurrentIndex(1)
+    assert any(
+        "Extra base pages" in label.text() for label in overlay_tab.findChildren(QLabel)
+    )
     overlay_zones = overlay_tab.findChildren(FileDropZone)
     assert len(overlay_zones) == 2
     assert all(z.maximumHeight() <= 115 for z in overlay_zones)

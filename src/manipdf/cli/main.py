@@ -270,8 +270,13 @@ def overlay(
     ),
     output: Path = typer.Option(..., "--output", "-o", help="Output PDF file."),
     opacity: float = typer.Option(0.35, min=0.01, max=1.0),
+    pairwise: bool = typer.Option(
+        False,
+        "--pairwise",
+        help="Match stamp pages in order. Keep unmatched base pages.",
+    ),
 ) -> None:
-    """Blend the first stamp page over every base page."""
+    """Repeat the first stamp or match corresponding pages."""
     from manipdf.core import organization
 
     if not input_path.exists():
@@ -286,7 +291,7 @@ def overlay(
         raise typer.Exit(code=1)
 
     with console.status("[bold green]Overlaying PDFs..."):
-        organization.overlay_pdf(input_path, overlay_path, output, opacity)
+        organization.overlay_pdf(input_path, overlay_path, output, opacity, pairwise)
     console.print(f"[bold green]Overlay complete. Saved to {output}[/bold green]")
 
 
