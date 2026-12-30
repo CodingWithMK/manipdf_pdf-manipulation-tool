@@ -103,13 +103,20 @@ manipdf ocr scan.pdf --lang eng -o searchable.pdf
 manipdf to-pdf proposal.docx -o proposal.pdf
 ```
 
-`from-pdf` renders pages by default. `--extract` retrieves embedded images. For Office conversion, pass one document at a time. LibreOffice uses the input filename stem and the directory specified by `-o`.
+`from-pdf` renders pages by default. `--extract` exports every embedded image occurrence. Use `--unique` to keep only the first copy of each decoded image. The GUI offers these modes in **PDF to Images**. For Office conversion, pass one document at a time. LibreOffice uses the input filename stem and the directory specified by `-o`.
 
 | Other operations | Commands |
 | --- | --- |
 | Reorder, remove, or superimpose pages | `sort`, `delete`, `overlay` |
 | Edit or mark content | `edit-text`, `watermark`, `redact` |
 | Unlock or compare documents | `decrypt`, `compare` |
+
+### Reviewing document changes
+
+- Page numbering adds digits in the footer. ManiPDF tries several positions and stops before writing if none has enough clear space.
+- Overlay repeats the first stamp by default. Choose **Match corresponding pages** or pass `--pairwise` to match pages in order. Extra base pages remain unchanged.
+- Compare highlights visible differences in red through the shorter document. Only the first PDF supplies searchable text. Small changes below the rendering threshold can be missed.
+- Text editing preserves the original font for supported WinAnsi runs. Other edits rebuild affected pages at 300 DPI and may change typography. Use Redact for sensitive information and inspect the output.
 
 ## Standalone build
 

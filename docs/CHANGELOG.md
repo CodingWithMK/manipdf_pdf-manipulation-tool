@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Overlay can match corresponding pages with `--pairwise`. Extra base pages remain intact.
+- PDF to Images now supports extracting embedded images and keeping only
+  unique decoded images. The CLI offers `from-pdf --unique`.
+
+### Changed
+
+- Compare highlights visual changes in red over one searchable base document.
+- Numbering now uses digits by default and checks for occupied footer space.
+
+### Fixed
+
+- Text edits retain inline reading order in rebuilt pages. Supported WinAnsi
+  text runs keep the original font and vector content.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
