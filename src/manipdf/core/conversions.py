@@ -1,3 +1,5 @@
+import hashlib
+import io
 import subprocess
 import tempfile
 from contextlib import closing
@@ -38,11 +40,26 @@ def pdf_to_images(input_path: Path, output_dir: Path, dpi: int = 300) -> list[Pa
     return images
 
 
-def extract_images_from_pdf(input_path: Path, output_dir: Path) -> list[Path]:
+def extract_images_from_pdf(
+    input_path: Path, output_dir: Path, unique: bool = False
+) -> list[Path]:
+    seen: set[tuple[int, int, bytes]] = set()
     output_dir.mkdir(parents=True, exist_ok=True)
     files = []
     for i, page in enumerate(PdfReader(input_path).pages, 1):
         for j, image in enumerate(page.images, 1):
+            if unique:
+                with Image.open(io.BytesIO(image.data)) as decoded:
+                    pixels = decoded.convert("RGBA")
+                    key = (
+                        pixels.width,
+                        pixels.height,
+                        hashlib.sha256(pixels.tobytes()).digest(),
+                    )
+                    pixels.close()
+                if key in seen:
+                    continue
+                seen.add(key)
             path = output_dir / f"image_p{i}_{j}{Path(image.name).suffix}"
             path.write_bytes(image.data)
             files.append(path)

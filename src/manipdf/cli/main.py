@@ -525,6 +525,9 @@ def from_pdf(
     extract: bool = typer.Option(
         False, "--extract", "-e", help="Extract embedded images."
     ),
+    unique: bool = typer.Option(
+        False, "--unique", help="Extract each distinct embedded image once."
+    ),
 ) -> None:
     """Convert PDF pages to images or extract embedded images."""
     from manipdf.core import conversions
@@ -535,9 +538,9 @@ def from_pdf(
         )
         raise typer.Exit(code=1)
 
-    if extract:
+    if extract or unique:
         with console.status("[bold green]Extracting images..."):
-            files = conversions.extract_images_from_pdf(input_path, output_dir)
+            files = conversions.extract_images_from_pdf(input_path, output_dir, unique)
         msg = f"[bold green]Extracted {len(files)} images to {output_dir}[/bold green]"
         console.print(msg)
     else:

@@ -61,11 +61,14 @@ def test_extract_images_from_pdf_present_and_absent(
 
     doc = Canvas(str(pdf_path))
     doc.drawImage(str(img_path), 0, 0)
+    doc.showPage()
+    doc.drawImage(str(img_path), 10, 10)
     doc.save()
 
     output_dir = tmp_path / "extracted"
     extracted = extract_images_from_pdf(pdf_path, output_dir)
-    assert len(extracted) >= 1
+    assert len(extracted) == 2
+    assert len(extract_images_from_pdf(pdf_path, tmp_path / "unique", unique=True)) == 1
     assert all(p.exists() for p in extracted)
 
 

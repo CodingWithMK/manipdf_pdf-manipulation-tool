@@ -7,7 +7,7 @@ import sys
 import tempfile
 import traceback
 from collections.abc import Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -1864,11 +1864,16 @@ class ConversionPanel(BasePanel):
         p2i.parent_panel = self  # type: ignore[attr-defined]
         p2i.content_layout.addWidget(
             _create_description_label(
-                "Export every page of a PDF document as individual image files."
+                "Render pages or extract embedded images."
             )
         )
         dz_p = FileDropZone(multiple=False)
         p2i.content_layout.addWidget(dz_p)
+        image_mode = QComboBox()
+        image_mode.addItems(
+            ["Render pages", "Extract all images", "Extract unique images"]
+        )
+        p2i.content_layout.addWidget(image_mode)
         btn_p = QPushButton("Convert to Images")
         btn_p.setObjectName("PrimaryButton")
         btn_p.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1893,10 +1898,15 @@ class ConversionPanel(BasePanel):
                 return
             out = QFileDialog.getExistingDirectory(self, "Select Output Folder")
             if out:
+                mode = image_mode.currentIndex()
+                export = (
+                    partial(conversions.extract_images_from_pdf, unique=mode == 2)
+                    if mode else conversions.pdf_to_images
+                )
                 p2i.run_task(
                     btn_p,
                     "Converting...",
-                    conversions.pdf_to_images,
+                    export,
                     p2i.path,  # type: ignore[attr-defined]
                     Path(out),
                     gui_context={"out": out},
