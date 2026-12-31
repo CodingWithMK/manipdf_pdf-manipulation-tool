@@ -22,7 +22,8 @@ def document(path: Path) -> Iterator[pdfium.PdfDocument]:
 def render_image(page: pdfium.PdfPage, scale: float) -> Image.Image:
     """Detach pixels before closing the native bitmap."""
     with closing(page.render(scale=scale)) as bitmap:
-        image: Image.Image = bitmap.to_pil().convert("RGB")
+        # Default BGR pixels are copied into RGB by Pillow during decoding.
+        image: Image.Image = bitmap.to_pil()
         return image
 
 
