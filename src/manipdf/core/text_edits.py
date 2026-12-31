@@ -22,9 +22,9 @@ from pypdf.generic import (
 from pypdfium2.raw import FPDFText_GetCharAngle, FPDFText_GetCharOrigin
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfgen.textobject import PDFTextObject
 
+from ._canvas import Canvas
 from .render import document
 
 FONT = "ManiVera"

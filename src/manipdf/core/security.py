@@ -2,8 +2,8 @@ from math import atan2, cos, degrees, radians, sin
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
-from reportlab.pdfgen.canvas import Canvas
 
+from ._canvas import Canvas
 from .modification import stamp
 from .text_edits import register_font, rewrite_matches
 

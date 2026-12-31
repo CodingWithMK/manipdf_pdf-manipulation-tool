@@ -4,8 +4,8 @@ from io import BytesIO
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
-from reportlab.pdfgen.canvas import Canvas
 
+from ._canvas import Canvas
 from .render import document
 from .text_edits import rewrite_matches
 
