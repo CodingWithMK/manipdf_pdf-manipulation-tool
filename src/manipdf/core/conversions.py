@@ -6,14 +6,13 @@ from contextlib import closing
 from pathlib import Path
 
 from PIL import Image
-from pypdf import PdfReader
-from reportlab.pdfgen.canvas import Canvas
 
-from manipdf.core.render import document, render_image
 from manipdf.core.runtime import resolve_libreoffice_cmd
 
 
 def images_to_pdf(image_paths: list[Path], output_path: Path) -> None:
+    from ._canvas import Canvas
+
     if not image_paths:
         raise ValueError("Select at least one image.")
     output = Canvas(str(output_path))
@@ -29,13 +28,15 @@ def images_to_pdf(image_paths: list[Path], output_path: Path) -> None:
 
 
 def pdf_to_images(input_path: Path, output_dir: Path, dpi: int = 300) -> list[Path]:
+    from manipdf.core.render import document, render_image
+
     output_dir.mkdir(parents=True, exist_ok=True)
     images = []
     with document(input_path) as doc:
         for i in range(len(doc)):
             path = output_dir / f"page_{i + 1}.png"
             with closing(doc[i]) as page, render_image(page, dpi / 72) as image:
-                image.save(path, dpi=(dpi, dpi))
+                image.save(path, dpi=(dpi, dpi), compress_level=3)
             images.append(path)
     return images
 
@@ -43,6 +44,8 @@ def pdf_to_images(input_path: Path, output_dir: Path, dpi: int = 300) -> list[Pa
 def extract_images_from_pdf(
     input_path: Path, output_dir: Path, unique: bool = False
 ) -> list[Path]:
+    from pypdf import PdfReader
+
     seen: set[tuple[int, int, bytes]] = set()
     output_dir.mkdir(parents=True, exist_ok=True)
     files = []

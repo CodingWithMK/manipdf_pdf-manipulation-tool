@@ -14,8 +14,6 @@ from pypdf.generic import (
 )
 from reportlab.lib import pagesizes
 
-from manipdf.core.organization import _place
-from manipdf.core.render import document, render_image
 from manipdf.core.runtime import configure_ocr_runtime
 
 
@@ -38,6 +36,8 @@ def _validate_tessdata_languages(language: str, tessdata_dir: Path) -> None:
 def ocr_pdf(input_path: Path, output_path: Path, language: str = "eng") -> None:
     """Apply OCR to a PDF to make it searchable."""
     import pytesseract
+
+    from manipdf.core.render import document, render_image
 
     tesseract_cmd, tessdata_dir = configure_ocr_runtime()
     if tesseract_cmd is None:
@@ -84,6 +84,9 @@ def create_blank_pdf(output_path: Path, pages: int = 1, size: str = "a4") -> Non
 
 def compare_pdfs(path1: Path, path2: Path, output_path: Path) -> None:
     """Mark visible changes in red on the first PDF through the shorter input."""
+    from manipdf.core.organization import _place
+    from manipdf.core.render import document, render_image
+
     writer = PdfWriter()
     reader = PdfReader(path1)
     with document(path1) as base, document(path2) as other:
