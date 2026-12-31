@@ -30,6 +30,27 @@ def test_images_to_pdf(tmp_path: Path) -> None:
     assert output.exists()
     with PdfReader(output) as doc:
         assert len(doc.pages) == 2
+        for page, codec in zip(doc.pages, ("/FlateDecode", "/DCTDecode"), strict=True):
+            image = next(iter(page["/Resources"]["/XObject"].values())).get_object()
+            assert image["/Filter"] == [codec]
+        assert doc.pages[0].images[0].image.getpixel((0, 0)) == (255, 0, 0)
+        assert doc.pages[1].images[0].data == img2.read_bytes()
+
+
+def test_images_to_pdf_preserves_alpha_and_dpi(tmp_path: Path) -> None:
+    path = tmp_path / "transparent.png"
+    image = Image.new("RGBA", (144, 72), (15, 40, 70, 128))
+    image.putpixel((0, 0), (255, 255, 255, 0))
+    image.save(path, dpi=(144, 72))
+    output = tmp_path / "transparent.pdf"
+    images_to_pdf([path], output)
+
+    with PdfReader(output, strict=True) as doc:
+        page = doc.pages[0]
+        assert float(page.mediabox.width) == pytest.approx(72, abs=0.02)
+        assert float(page.mediabox.height) == pytest.approx(72, abs=0.02)
+        assert page.images[0].image.getpixel((0, 0))[3] == 0
+        assert page.images[0].image.getpixel((1, 0)) == (15, 40, 70, 128)
 
 
 def test_pdf_to_images_respects_dpi(sample_pdf: Path, tmp_path: Path) -> None:
