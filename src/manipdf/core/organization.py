@@ -1,136 +1,218 @@
+"""Page operations using pypdf. All internal page indices are zero based."""
+
 from pathlib import Path
 
-import fitz  # PyMuPDF
+from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+from pypdf.generic import (
+    BooleanObject,
+    DecodedStreamObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+)
+
+from .render import copy_pages, rotate_document
 
 
 def merge_pdfs(input_paths: list[Path], output_path: Path) -> None:
-    """Merge multiple PDFs into a single one."""
-    result = fitz.open()
+    if input_paths and copy_pages(input_paths, output_path):
+        return
+    writer = PdfWriter()
     for path in input_paths:
-        with fitz.open(path) as m_pdf:
-            result.insert_pdf(m_pdf)
-    result.save(output_path)
-    result.close()
+        writer.append(str(path))
+    writer.write(output_path)
+
+
+def _separate(
+    path: Path, directory: Path, indices: list[int] | None, stem: str | None
+) -> list[Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    reader = PdfReader(path)
+    count = len(reader.pages)
+    files = []
+    for i in range(count) if indices is None else indices:
+        if not 0 <= i < count:
+            continue
+        name = f"page_{i + 1}.pdf" if stem is None else f"{stem}_p{i + 1:03d}.pdf"
+        writer = PdfWriter()
+        writer.add_page(reader.pages[i])
+        writer.write(directory / name)
+        files.append(directory / name)
+    return files
+
 
 def split_pdf(input_path: Path, output_dir: Path) -> list[Path]:
-    """Split a PDF into individual pages."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    generated_files = []
-    with fitz.open(input_path) as doc:
-        for page_num in range(len(doc)):
-            new_doc = fitz.open()
-            new_doc.insert_pdf(doc, from_page=page_num, to_page=page_num)
-            out_file = output_dir / f"page_{page_num + 1}.pdf"
-            new_doc.save(out_file)
-            new_doc.close()
-            generated_files.append(out_file)
-    return generated_files
+    return _separate(input_path, output_dir, None, None)
+
 
 def delete_pages(input_path: Path, page_indices: list[int], output_path: Path) -> None:
-    """Delete specific pages from a PDF. Indices are 0-based."""
-    with fitz.open(input_path) as doc:
-        doc.delete_pages(page_indices)
-        doc.save(output_path)
+    reader = PdfReader(input_path)
+    skip = set(page_indices)
+    keep = [i for i in range(len(reader.pages)) if i not in skip]
+    if not keep:
+        raise ValueError("At least one page must remain.")
+    writer = PdfWriter()
+    writer.append(reader, pages=keep)
+    writer.write(output_path)
+
 
 def rotate_pages(
-    input_path: Path, 
-    rotations: dict[int, int], 
-    output_path: Path
+    input_path: Path, rotations: dict[int, int], output_path: Path
 ) -> None:
-    """Rotate specific pages. rotations dict: {page_index: angle_degrees}."""
-    with fitz.open(input_path) as doc:
-        for page_num, angle in rotations.items():
-            doc[page_num].set_rotation(angle)
-        doc.save(output_path)
+    if rotate_document(input_path, rotations, output_path):
+        return
+    writer = PdfWriter(clone_from=input_path)
+    for index, angle in rotations.items():
+        page = writer.pages[index]
+        page.rotate(angle - page.rotation)
+    writer.write(output_path)
+
 
 def extract_pages(input_path: Path, page_indices: list[int], output_path: Path) -> None:
-    """Extract specific pages into a new PDF."""
-    with fitz.open(input_path) as doc:
-        doc.select(page_indices)
-        doc.save(output_path)
+    if not page_indices:
+        raise ValueError("Select at least one page.")
+    if copy_pages([input_path], output_path, page_indices):
+        return
+    writer = PdfWriter()
+    writer.append(str(input_path), pages=page_indices)
+    writer.write(output_path)
 
 
 def extract_pages_as_separate_pdfs(
     input_path: Path,
     page_indices: list[int],
     output_dir: Path,
-    base_name: str | None = None
+    base_name: str | None = None,
 ) -> list[Path]:
-    """
-    Extract specified pages as individual PDF files.
+    return _separate(input_path, output_dir, page_indices, base_name or input_path.stem)
 
-    Args:
-        input_path: Source PDF file
-        page_indices: List of 0-indexed page numbers to extract
-        output_dir: Directory where individual PDFs will be saved
-        base_name: Optional base name for files (defaults to input file stem)
-
-    Returns:
-        List of generated file paths
-    """
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    if base_name is None:
-        base_name = input_path.stem
-
-    generated_files = []
-
-    with fitz.open(input_path) as doc:
-        for idx, page_idx in enumerate(page_indices):
-            if page_idx < 0 or page_idx >= len(doc):
-                continue
-
-            new_doc = fitz.open()
-            new_doc.insert_pdf(doc, from_page=page_idx, to_page=page_idx)
-
-            page_number = page_idx + 1
-            out_file = output_dir / f"{base_name}_p{page_number:03d}.pdf"
-            new_doc.save(out_file)
-            new_doc.close()
-            generated_files.append(out_file)
-
-    return generated_files
 
 def sort_pages(input_path: Path, order: list[int], output_path: Path) -> None:
-    """Sort pages based on a list of indices."""
-    with fitz.open(input_path) as doc:
-        doc.select(order)
-        doc.save(output_path)
+    extract_pages(input_path, order, output_path)
+
+
+def _place(
+    target: PageObject,
+    source: PageObject,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+) -> None:
+    """Fit a cropped page inside a cell, preserving aspect ratio."""
+    if source.rotation:
+        source.transfer_rotation_to_content()
+    box = source.cropbox
+    scale = min(width / box.width, height / box.height)
+    transform = (
+        Transformation()
+        .translate(-box.left, -box.bottom)
+        .scale(scale)
+        .translate(
+            x + (width - scale * box.width) / 2, y + (height - scale * box.height) / 2
+        )
+    )
+    target.merge_transformed_page(source, transform)
+
 
 def nup_pdf(input_path: Path, rows: int, cols: int, output_path: Path) -> None:
-    """Create an N-up layout (e.g., 2x2 = 4 pages per sheet)."""
-    src = fitz.open(input_path)
-    doc = fitz.open()
-    n_up = rows * cols
-    
-    # Use first page size as template
-    width, height = src[0].rect.width, src[0].rect.height
-    cell_w = width / cols
-    cell_h = height / rows
-    
-    for i in range(0, len(src), n_up):
-        out_page = doc.new_page(width=width, height=height)
-        for j in range(n_up):
-            if i + j >= len(src):
-                break
-            row = j // cols
-            col = j % cols
-            target_rect = fitz.Rect(
-                col * cell_w, 
-                row * cell_h, 
-                (col + 1) * cell_w, 
-                (row + 1) * cell_h
-            )
-            out_page.show_pdf_page(target_rect, src, i + j)
-            
-    doc.save(output_path)
-    doc.close()
-    src.close()
+    if min(rows, cols) < 1:
+        raise ValueError("Rows and columns must be positive.")
+    reader = PdfReader(input_path)
+    writer = PdfWriter()
+    first = reader.pages[0]
+    if first.rotation:
+        first.transfer_rotation_to_content()
+    w, h = first.cropbox.width, first.cropbox.height
+    for index, page in enumerate(reader.pages):
+        slot = index % (rows * cols)
+        if slot == 0:
+            sheet = writer.add_blank_page(w, h)
+        row, col = divmod(slot, cols)
+        _place(
+            sheet, page, col * w / cols, (rows - row - 1) * h / rows, w / cols, h / rows
+        )
+    writer.write(output_path)
 
-def overlay_pdf(input_path: Path, overlay_path: Path, output_path: Path) -> None:
-    """Overlay (watermark/stamp) one PDF onto another."""
-    with fitz.open(input_path) as src:
-        with fitz.open(overlay_path) as ovl:
-            for page in src:
-                page.show_pdf_page(page.rect, ovl, 0)
-            src.save(output_path)
+
+def _layer(writer: PdfWriter, source: PageObject, opacity: float) -> PageObject:
+    """Composite once per page so opaque backgrounds cannot hide the base."""
+    if source.rotation:
+        source.transfer_rotation_to_content()
+    box = source.cropbox
+    layer = PageObject.create_blank_page(width=box.width, height=box.height)
+    layer.cropbox = box
+    layer.mediabox = box
+    content = source.get_contents()
+    if content is None:
+        return layer
+    form = DecodedStreamObject()
+    form.set_data(content.get_data())
+    form.update(
+        {
+            NameObject("/Type"): NameObject("/XObject"),
+            NameObject("/Subtype"): NameObject("/Form"),
+            NameObject("/BBox"): box,
+            NameObject("/Resources"): source.get("/Resources", DictionaryObject()),
+            NameObject("/Group"): DictionaryObject(
+                {
+                    NameObject("/S"): NameObject("/Transparency"),
+                    NameObject("/I"): BooleanObject(True),
+                }
+            ),
+        }
+    )
+    alpha = DictionaryObject(
+        {
+            NameObject("/ca"): FloatObject(opacity),
+            NameObject("/CA"): FloatObject(opacity),
+        }
+    )
+    layer[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/XObject"): DictionaryObject(
+                {
+                    NameObject("/Stamp"): writer._add_object(
+                        form.flate_encode().clone(writer)
+                    )
+                }
+            ),
+            NameObject("/ExtGState"): DictionaryObject({NameObject("/Blend"): alpha}),
+        }
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"q /Blend gs /Stamp Do Q")
+    layer[NameObject("/Contents")] = stream
+    return layer
+
+
+def overlay_pdf(
+    input_path: Path,
+    overlay_path: Path,
+    output_path: Path,
+    opacity: float = 0.35,
+    pairwise: bool = False,
+) -> None:
+    base, other, output = input_path, overlay_path, output_path
+    if not 0 < opacity <= 1:
+        raise ValueError("Opacity must be greater than zero and at most one.")
+    writer = PdfWriter()
+    stamps = PdfReader(other).pages
+    shared = None if pairwise else _layer(writer, stamps[0], opacity)
+    for i, page in enumerate(PdfReader(base).pages):
+        if pairwise and i >= len(stamps):
+            writer.add_page(page)
+            continue
+        target = writer.add_page(page)
+        if target.rotation:
+            target.transfer_rotation_to_content()
+        box = target.cropbox
+        _place(
+            target,
+            shared if shared is not None else _layer(writer, stamps[i], opacity),
+            box.left,
+            box.bottom,
+            box.width,
+            box.height,
+        )
+    writer.write(output)

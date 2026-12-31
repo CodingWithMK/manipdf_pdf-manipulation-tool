@@ -13,7 +13,14 @@ manipdf.egg-info/
 # Virtual environments
 .venv
 
+# OS metadata
+.DS_Store
+
+# Bundled runtime payloads
+vendor/
+benchmark-results/
+# Private test inputs placed at the repository root
+/*.pdf
+
 # docs
-docs/plans/
-docs/system/
 docs/images/

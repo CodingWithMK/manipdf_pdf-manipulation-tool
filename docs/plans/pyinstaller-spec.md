@@ -1,3 +1,32 @@
+# Build the ManiPDF desktop and CLI bundle
+
+Use a native Python 3.12+ environment on each target OS. From the repository root run
+
+```sh
+uv sync --locked
+uv run packaging/scripts/build_bundle.py
+```
+
+The build replaces the generated ManiPDF output directory. Keep the directory together when copying it. On Windows and Linux, open `dist/ManiPDF/manipdf-gui` or run `dist/ManiPDF/manipdf --help` (append `.exe` on Windows). Both share `_internal`. On macOS the spec also creates `dist/ManiPDF.app` with both programs in `Contents/MacOS`. macOS and Linux require separate native validation.
+
+The root source launcher opens the GUI without arguments or with `--gui` and routes arguments to Typer. The dedicated console entry point always runs Typer. The frozen `gui` command starts its sibling desktop executable. The build generates platform icons from `assets/images/ManiPDF_Logo.png`. The wheel and frozen GUI carry the same image. The packaging dependency group is included in the default development environment. Use `uv sync --locked --no-dev --group packaging` for a build-only environment.
+
+## Build options
+
+- `--clean` clears PyInstaller caches before building.
+- `--require-vendor` checks that the existing runtime resolvers find bundled Tesseract, language data and Playwright resources. Stage them first with `uv run packaging/scripts/fetch_vendors.py`. LibreOffice is optional. Review redistribution terms before shipping.
+- `--skip-smoke-test` skips execution of the built programs. The default smoke test runs offscreen in a temporary directory, checks help, version, PDF output and invalid command handling, and starts and closes the GUI.
+
+Development builds can omit vendor payloads. Such builds rely on installed tools for optional features. A passing smoke test does not certify OCR, browser automation, office conversion or installer behavior.
+
+## Shared libraries
+
+The spec analyzes the two entry points separately, excludes Qt from the CLI, and uses MERGE and one COLLECT to share libraries and data. Passing MERGE dependency references to EXE can cause temporary extraction and break Qt library discovery. Keep the shared files in COLLECT.
+
+## Historical packaging examples
+
+The following notes predate the dual executable build. Use the checked-in spec and runner above for current builds.
+
 PyInstaller .spec and PySide6 packaging tips
 ===========================================
 

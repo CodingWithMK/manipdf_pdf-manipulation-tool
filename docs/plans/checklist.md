@@ -4,20 +4,26 @@ Release Checklist
 Pre-release
 -----------
 - [ ] Confirm version number in pyproject.toml and src/manipdf/core/version.py
-- [ ] Update CHANGELOG.md with release notes for the new tag
-- [ ] Add LICENSE file (if missing)
-- [ ] Add icons to assets/icon.ico and assets/icon.icns
-- [ ] Add run_gui.py (simple wrapper that calls manipdf.gui.main.main())
-- [ ] Verify README lists external dependencies and platform notes
+- [ ] Update docs/CHANGELOG.md with release notes for the new tag
+- [x] Add MIT license for original code
+- [ ] Confirm contributor and artwork rights before release.
+- [ ] Publish matching LGPL source archives and test library replacement on each target.
+- [x] Generate platform icons from `assets/images/ManiPDF_Logo.png` during the build.
+- [x] Register the desktop and console launchers in `pyproject.toml`.
+- [x] Document optional dependencies and platform readiness in the README.
 - [ ] Run tests locally and in CI (pytest)
 - [ ] Build locally on Windows and macOS (if possible) to iterate on PyInstaller .spec
 
 CI & Build
 ----------
-- [ ] Add `.github/workflows/release.yml` based on ci-github-actions.md
+- [x] Define source and frozen Windows checks in `.github/workflows/ci.yml`.
+- [ ] Verify the hosted CI result before tagging.
+- [ ] Automate release artifact publication separately.
 - [ ] Add `build/installer.nsi` NSIS script or generator script
 - [ ] Make sure `assets/` files are checked into repo
-- [ ] Confirm PyInstaller options include icon resources and data files
+- [x] Include the logo in the wheel, shared bundle, and both Windows executables.
+- [ ] Run the strict vendor build and test OCR on a clean machine.
+- [ ] Review dependency licenses, notices and source distribution obligations.
 - [ ] For macOS universal, either ensure universal build or arrange for two-arch builds and lipo
 
 Release
