@@ -37,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Each run keeps named PDFs and one HTML report with embedded comparisons,
   timings and unavailable features. Keep these private. The report includes
   original content and the password for the encrypted example.
-- Added a three-way engine comparison, [performance measurements](PDF_ENGINE_OPTIMIZED.md),
+- Added a three-way engine comparison, [performance measurements](https://github.com/CodingWithMK/manipdf_pdf-manipulation-tool/blob/d6abcda411a54936d793b437a65c9767c48de43e/docs/PDF_ENGINE_OPTIMIZED.md),
   a repository review, study guides and maintainer guidance on licensing and
   performance regression testing.
 
@@ -75,7 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   numbers before distributing a document.
 - Compare can duplicate searchable text and does not highlight differences.
   Overlay can repeat unwanted content from a full-page stamp on every page.
-  See the [visual fidelity follow-up](plans/VISUAL-FIDELITY.md).
+  See the [visual fidelity follow-up](https://github.com/CodingWithMK/manipdf_pdf-manipulation-tool/blob/d6abcda411a54936d793b437a65c9767c48de43e/docs/plans/VISUAL-FIDELITY.md).
 
 ## [0.2.1] - 2026-12-08
 
