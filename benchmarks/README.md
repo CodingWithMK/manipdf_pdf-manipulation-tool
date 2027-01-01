@@ -1,5 +1,7 @@
 # Real PDF checks
 
+Start with the [PowerShell quick start](QUICKSTART.md) for terminal reports and before-and-after comparisons.
+
 Run these commands from the repository root with Python 3.12 or later. Use a
 trusted PDF you have permission to process. Set `$pdf` to that one file. The
 runner never searches for documents. Keep the file in place until it finishes.
@@ -26,6 +28,7 @@ space, reduce the page selection, cases, suites or repetitions.
 
 | Flag | Behavior |
 |---|---|
+| `--input` | Required path to one trusted local PDF |
 | `--suite` | `all` by default, or `core`, `cli`, `gui` |
 | `--mode` | `quick` once, `benchmark` one warm-up then seven samples, `stress` 50 samples |
 | `--repeat` | Set the measured sample count for benchmark or stress |
@@ -54,8 +57,8 @@ checks the source hash before publishing results.
   check placement and compare surrounding text, images and page geometry.
 - SKIPPED means a prerequisite or interface is missing. Office conversion
   requires a separate non-PDF input. Blank creation is tested independently. OCR needs local English
-  language data. Scans may have no searchable text. The GUI lacks standalone
-  image extraction and a zero-degree rotation option.
+  language data. Scans may have no searchable text. The GUI lacks a zero-degree
+  rotation option. CLI has no standalone preview.
 - FAIL means an action or validation failed. BLOCKED names a missing prerequisite
   in the same workflow. Independent checks continue.
 

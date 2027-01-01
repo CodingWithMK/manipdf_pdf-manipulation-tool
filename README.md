@@ -140,6 +140,10 @@ The default build runs smoke tests outside the checkout. Optional external tools
 | Desktop application fails after copying | Copy the entire bundle, including `_internal`, and use the build for your operating system. |
 | Output cannot be saved | Close viewers that lock the destination and choose a writable directory. |
 
+## Testing and benchmarking
+
+Follow the [benchmark quick start](benchmarks/QUICKSTART.md) to select a local PDF, test Core, CLI and GUI, and compare two runs in your terminal.
+
 ## Contributing
 
 1. [Open an issue](https://github.com/CodingWithMK/manipdf_pdf-manipulation-tool/issues) with the OS, ManiPDF version, reproduction steps, and expected output. Use synthetic documents and remove private information from logs.
