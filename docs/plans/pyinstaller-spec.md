@@ -14,7 +14,7 @@ The root source launcher opens the GUI without arguments or with `--gui` and rou
 ## Build options
 
 - `--clean` clears PyInstaller caches before building.
-- `--require-vendor` checks that the existing runtime resolvers find bundled Tesseract, language data and Playwright resources. Stage them first with `uv run packaging/scripts/fetch_vendors.py`. LibreOffice is optional. Review redistribution terms before shipping.
+- `--require-vendor` checks that the existing runtime resolvers find bundled Tesseract, language data and Playwright resources. The default staging script invokes the separately installed Playwright module. Use `uv run python packaging/scripts/fetch_vendors.py --components tesseract tessdata` for OCR alone and build without the strict flag. LibreOffice is optional. Review redistribution terms before shipping.
 - `--skip-smoke-test` skips execution of the built programs. The default smoke test runs offscreen in a temporary directory, checks help, version, PDF output and invalid command handling, and starts and closes the GUI.
 
 Development builds can omit vendor payloads. Such builds rely on installed tools for optional features. A passing smoke test does not certify OCR, browser automation, office conversion or installer behavior.

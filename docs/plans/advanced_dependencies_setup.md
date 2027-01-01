@@ -30,7 +30,7 @@ sudo apt install tesseract-ocr-eng tesseract-ocr-deu
 ```
 
 ### Integration Details
-ManiPDF uses the `pytesseract` library, which acts as a wrapper for the `tesseract` binary. It looks for the binary in your system PATH. If you have a custom installation path, you can define it in your shell profile:
+ManiPDF resolves the bundled Tesseract executable first, then system locations. Add the executable directory to PATH for a custom installation. TESSDATA_PREFIX points to the directory containing language files.
 ```bash
 export TESSDATA_PREFIX=/path/to/tessdata
 ```
@@ -67,14 +67,12 @@ ManiPDF integrates LibreOffice via a **headless subprocess**. When you trigger a
 ```bash
 soffice --headless --convert-to pdf --outdir [output_dir] [input_file]
 ```
-This ensures that the document is rendered exactly as it would appear in the office suite, entirely offline.
+The [runtime resolver](../../src/manipdf/core/runtime.py) checks bundled Office paths, then system commands including soffice and libreoffice. Conversion uses an isolated Office profile. Check fonts and page breaks in the result.
 
----
+## Verify setup
 
-## 🚀 Final Verification in ManiPDF
+Restart ManiPDF and try OCR with a scanned PDF and the selected language pack. Check that you can search for a visible word. For Office conversion, use a trusted local document and an existing output directory.
 
-Once installed, restart ManiPDF. 
-1.  **For OCR**: Go to `Advanced > OCR`, drop a scanned image-based PDF, and click **Run OCR**.
-2.  **For Office**: Go to `Conversions > To PDF`, drop a `.docx` file, and click **Convert**.
-
-If the dependencies are missing, the GUI will now display a **Red Toast Notification** detailing the missing binary.
+```powershell
+uv run manipdf to-pdf example.docx -o output/example.pdf
+```
