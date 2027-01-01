@@ -50,7 +50,9 @@ def test_selected_document():
     report = (output / "Report.html").read_text(encoding="utf8")
     assert all(s in report for s in ("CORE", "CLI", "GUI", "data:image/jpeg;base64,"))
     assert (output / "Watermark.pdf").is_file()
+    assert (output / "Summary.json").is_file()
     assert all(
-        p.is_file() and (p.name == "Report.html" or p.suffix == ".pdf")
+        p.is_file()
+        and (p.name in ("Report.html", "Summary.json") or p.suffix == ".pdf")
         for p in output.iterdir()
     )

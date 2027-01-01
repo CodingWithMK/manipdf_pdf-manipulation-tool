@@ -13,6 +13,7 @@ from .metrics import Session
 from .models import Job
 from .reports import save
 from .scenarios import scenarios, select_cases
+from .summary import publish
 from .validators import ValidationError, artifacts, validate
 from .workspace import digest, estimate, prepare, workspace
 
@@ -199,7 +200,7 @@ def main(argv=None):
                 if not source.is_file() or digest(source) != before:
                     data["state"] = "source changed"
                 save(output, data, folder)
-                print(data["counts"])
+                publish(output, data)
         finally:
             if scratch:
                 scratch.cleanup()
