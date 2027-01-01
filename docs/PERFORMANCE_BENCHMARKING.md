@@ -2,7 +2,7 @@
 
 Use this guide to measure how a change affects a real user task. Start with one workload, check its output, then compare the same workload before and after the change.
 
-**Status** · Implementation guide for contributors. The examples use the APIs at `c0855ae`. This revision includes functional tests and a Windows build workflow. The permanent `benchmarks/` suite, dependency group and performance workflow described here are proposed additions. Creating this guide does not install them.
+**Current workflow** · Use the [real PDF quick start](../benchmarks/QUICKSTART.md) for supported commands and [benchmark reference](../benchmarks/README.md) for validation. The examples below are design exercises from `c0855ae`. They assume separate experimental fixtures and optional pytest plugins. Keep those experiments isolated from the production runner.
 
 | If you want to… | Start here |
 | --- | --- |
@@ -40,23 +40,23 @@ Create the following two files. Keep them outside [tests/](../tests) so a normal
 ```python
 from pathlib import Path
 
-import fitz
+from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 import pytest
 
 
 @pytest.fixture(scope="session")
 def text_200(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("pdf-bench") / "text-200-v1.pdf"
-    with fitz.open() as doc:
-        for number in range(1, 201):
-            page = doc.new_page(width=595, height=842)
-            page.insert_text((60, 80), f"Page {number} of 200")
-            page.insert_text((60, 120), "ManiPDF performance sample. " * 3)
-        doc.save(path)
-
-    with fitz.open(path) as check:
-        assert len(check) == 200
-        assert "Page 200 of 200" in check[-1].get_text()
+    doc = Canvas(str(path), pagesize=(595, 842))
+    for number in range(1, 201):
+        doc.drawString(60, 762, f"Page {number} of 200")
+        doc.drawString(60, 722, "ManiPDF performance sample. " * 3)
+        doc.showPage()
+    doc.save()
+    with PdfReader(path) as check:
+        assert len(check.pages) == 200
+        assert "Page 200 of 200" in check.pages[-1].extract_text()
     return path
 ```
 
@@ -309,7 +309,7 @@ The existing [bundle runner](../packaging/scripts/build_bundle.py) provides smok
 
 ### 5.3 Memory and lifecycle
 
-Use `psutil` to inspect process memory and children. PyMuPDF and Qt allocate native memory, so Python allocation tracing alone misses part of the workload.
+Use `psutil` to inspect process memory and children. PDFium and Qt allocate native memory, so Python allocation tracing alone misses part of the workload.
 
 | Metric | How to collect it | Interpretation |
 | --- | --- | --- |
@@ -551,4 +551,3 @@ The historical local scripts were `build/bench.py`, `build/perf-phase3/compare.p
 | Memory stays high after closing a file | Compare repeated settled samples, handles, temporary files and child processes before calling it a leak. |
 
 **Recommended first contribution** · Land the text fixture and three core preview cases, then add the desktop readiness probe. Use those results to agree on the first comparison policy before expanding to OCR, memory stress or packaged release gates.
-

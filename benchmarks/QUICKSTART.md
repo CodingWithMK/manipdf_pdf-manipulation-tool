@@ -94,4 +94,4 @@ The HTML and example files can contain original content. The summary contains a
 document fingerprint, timings and run metadata, without document text or passwords.
 
 See the [runner reference](README.md) for stress testing, retained files and
-validation limits. The older `compare.py` script targets a fixed historical fixture.
+validation limits. See the [archive](../docs/HISTORY.md) for historical fixtures.
