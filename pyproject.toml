@@ -60,3 +60,4 @@ packages = ["src/manipdf"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
